@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <script>
+    window.onerror = function(message, source, lineno, colno, error) {
+      var errorDiv = document.createElement('div');
+      errorDiv.id = 'debug-error-box';
+      errorDiv.style.position = 'fixed';
+      errorDiv.style.top = '10px';
+      errorDiv.style.left = '10px';
+      errorDiv.style.background = '#7f1d1d';
+      errorDiv.style.color = '#fecaca';
+      errorDiv.style.padding = '20px';
+      errorDiv.style.zIndex = '99999';
+      errorDiv.style.fontSize = '14px';
+      errorDiv.style.fontFamily = 'monospace';
+      errorDiv.style.border = '2px solid #ef4444';
+      errorDiv.style.borderRadius = '8px';
+      errorDiv.style.maxWidth = '90vw';
+      errorDiv.style.wordBreak = 'break-all';
+      errorDiv.style.boxShadow = '0 10px 25px rgba(0,0,0,0.5)';
+      errorDiv.innerHTML = '<h3 style="margin-bottom:10px; color:#ef4444">âš ï¸ Javascript Runtime Error</h3>' +
+        '<strong>Message:</strong> ' + message + '<br>' +
+        '<strong>File:</strong> ' + source.split('/').pop() + ' (Line ' + lineno + ':' + colno + ')<br><br>' +
+        '<strong>Stack Trace:</strong><br><pre style="white-space:pre-wrap; margin-top:5px; font-size:12px; opacity:0.9">' + (error ? error.stack : 'N/A') + '</pre>';
+      
+      if (document.body) {
+        document.body.appendChild(errorDiv);
+      } else {
+        window.addEventListener('DOMContentLoaded', function() {
+          document.body.appendChild(errorDiv);
+        });
+      }
+      return false;
+    };
+  </script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VolunteerConnect - Connecting Hearts &amp; Hands</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <!-- Supabase JS CDN (Fallback-safe inside db.js) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous" defer=""></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest" crossorigin="anonymous" defer=""></script>
+  <script>
+/**
+ * Database client wrapper for NGO Volunteer Connect.
+ * Supports a "Mock Mode" (using localStorage) and a "Supabase Mode" (using the Supabase CDN client).
+ * Users can configure Supabase keys in-app or they will default to Mock Mode.
+ */
+
+// Safe localStorage wrapper (falls back to memory if storage is restricted in file:// or private modes)
+const storage = {
+  memory: {},
+  getItem(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (e) {
+      console.warn(`localStorage.getItem blocked for key ${key}, using memory fallback`, e);
+      return this.memory[key] || null;
+    }
+  },
+  setItem(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {
+      console.warn(`localStorage.setItem blocked for key ${key}, using memory fallback`, e);
+      this.memory[key] = value;
+    }
+  },
+  removeItem(key) {
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {
+      console.warn(`localStorage.removeItem blocked for key ${key}, using memory fallback`, e);
+      delete this.memory[key];
+    }
+  }
+};
+window.storage = storage;
+
+// Keys for localStorage config
+const STORAGE_KEYS = {
+  SUPABASE_URL: 'ngo_connect_supabase_url',
+  SUPABASE_KEY: 'ngo_connect_supabase_key',
+  MOCK_DB: 'ngo_connect_mock_db',
+  CURRENT_USER: 'ngo_connect_current_user'
+};
+
+// Default Mock Database State
+const DEFAULT_MOCK_DB = {
+  users: [
+    {
+      id: 'ngo-user-1',
+      email: 'contact@greenearth.org',
+      password: 'password123',
+      fullName: 'GreenEarth Association',
+      role: 'ngo'
+    },
+    {
+      id: 'ngo-user-2',
+      email: 'info@tech4all.org',
+      password: 'password123',
+      fullName: 'Tech4All Foundation',
+      role: 'ngo'
+    },
+    {
+      id: 'volunteer-user-1',
+      email: 'jane.doe@gmail.com',
+      password: 'password123',
+      fullName: 'Jane Doe',
+      role: 'volunteer',
+      skills: 'Web development, tutoring, graphic design'
+    }
+  ],
+  opportunities: [
+    {
+      id: 'opp-1',
+      ngoId: 'ngo-user-1',
+      ngoName: 'GreenEarth Association',
+      title: 'Community Garden Planting',
+      description: 'Help us plant local vegetables and flowers to rebuild our neighborhood community garden. Bring gloves and energy!',
+      location: 'Lincoln Park, Chicago, IL',
+      type: 'in-person',
+      date: '2026-06-15',
+      createdAt: '2026-06-01'
+    },
+    {
+      id: 'opp-2',
+      ngoId: 'ngo-user-2',
+      ngoName: 'Tech4All Foundation',
+      title: 'Virtual Coding Tutor',
+      description: 'Teach basic HTML/CSS to high school students online. Commitment is 2 hours per week on Zoom.',
+      location: 'Remote',
+      type: 'remote',
+      date: '2026-06-20',
+      createdAt: '2026-06-02'
+    },
+    {
+      id: 'opp-3',
+      ngoId: 'ngo-user-1',
+      ngoName: 'GreenEarth Association',
+      title: 'Eco-Trail Cleanup Day',
+      description: 'Join us for a morning of trash cleanup along the beautiful north trail. Snacks and water provided.',
+      location: 'Starved Rock State Park, IL',
+      type: 'in-person',
+      date: '2026-06-25',
+      createdAt: '2026-06-03'
+    },
+    {
+      id: 'opp-4',
+      ngoId: 'ngo-user-2',
+      ngoName: 'Tech4All Foundation',
+      title: 'Digital Literacy Workshop',
+      description: 'Assist seniors in learning how to navigate smartphones, send emails, and use video calls.',
+      location: 'Community Center, Evanston, IL',
+      type: 'hybrid',
+      date: '2026-06-28',
+      createdAt: '2026-06-04'
+    }
+  ],
+  signups: [
+    {
+      id: 'signup-1',
+      opportunityId: 'opp-2',
+      volunteerId: 'volunteer-user-1',
+      volunteerName: 'Jane Doe',
+      volunteerEmail: 'jane.doe@gmail.com',
+      status: 'approved',
+      createdAt: '2026-06-03'
+    }
+  ]
+};
+
+// Initialize Mock DB if empty
+if (!storage.getItem(STORAGE_KEYS.MOCK_DB)) {
+  storage.setItem(STORAGE_KEYS.MOCK_DB, JSON.stringify(DEFAULT_MOCK_DB));
+}
+
+// Helper to get and set mock data
+function getMockData() {
+  try {
+    const data = storage.getItem(STORAGE_KEYS.MOCK_DB);
+    if (!data) return DEFAULT_MOCK_DB;
+    return JSON.parse(data);
+  } catch (e) {
+    console.error('Failed to parse mock database, resetting...', e);
+    storage.setItem(STORAGE_KEYS.MOCK_DB, JSON.stringify(DEFAULT_MOCK_DB));
+    return DEFAULT_MOCK_DB;
+  }
+}
+
+function saveMockData(data) {
+  storage.setItem(STORAGE_KEYS.MOCK_DB, JSON.stringify(data));
+}
+
+// Generate unique ID
+function generateId() {
+  return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+}
+
+// Check configuration
+const config = {
+  supabaseUrl: storage.getItem(STORAGE_KEYS.SUPABASE_URL) || '',
+  supabaseKey: storage.getItem(STORAGE_KEYS.SUPABASE_KEY) || '',
+  isMock: !storage.getItem(STORAGE_KEYS.SUPABASE_URL) || !storage.getItem(STORAGE_KEYS.SUPABASE_KEY)
+};
+
+// Create Supabase Client if possible
+let supabaseClient = null;
+if (!config.isMock && window.supabase) {
+  try {
+    supabaseClient = window.supabaseClient.createClient(config.supabaseUrl, config.supabaseKey);
+  } catch (e) {
+    console.error('Failed to initialize Supabase client:', e);
+    config.isMock = true;
+  }
+} else if (!config.isMock && !window.supabase) {
+  console.warn('Supabase SDK not loaded yet. Falling back to mock.');
+  config.isMock = true;
+}
+
+// Database Service Interface
+const db = {
+  // Save credentials and reload
+  saveConfig(url, key) {
+    if (url && key) {
+      storage.setItem(STORAGE_KEYS.SUPABASE_URL, url);
+      storage.setItem(STORAGE_KEYS.SUPABASE_KEY, key);
+    } else {
+      storage.removeItem(STORAGE_KEYS.SUPABASE_URL);
+      storage.removeItem(STORAGE_KEYS.SUPABASE_KEY);
+    }
+    window.location.reload();
+  },
+
+  // Auth Operations
+  auth: {
+    async signUp(email, password, fullName, role, skills = '') {
+      if (config.isMock) {
+        const data = getMockData();
+        if (data.users.find(u => u.email === email)) {
+          throw new Error('User already exists');
+        }
+        const newUser = { id: generateId(), email, password, fullName, role, skills };
+        data.users.push(newUser);
+        saveMockData(data);
+        
+        // Log in user
+        const sessionUser = { id: newUser.id, email: newUser.email, fullName: newUser.fullName, role: newUser.role, skills: newUser.skills };
+        storage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(sessionUser));
+        return sessionUser;
+      } else {
+        // Supabase Auth SignUp
+        const { data: authData, error: authError } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              full_name: fullName,
+              role: role
+            }
+          }
+        });
+
+        if (authError) throw authError;
+        
+        // Create user profile in profiles table
+        const { error: profileError } = await supabase
+          .from('profiles')
+          .insert({
+            id: authData.user.id,
+            full_name: fullName,
+            role: role,
+            skills: role === 'volunteer' ? skills : null
+          });
+        
+        if (profileError) throw profileError;
+
+        const sessionUser = { id: authData.user.id, email, fullName, role, skills };
+        storage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(sessionUser));
+        return sessionUser;
+      }
+    },
+
+    async signIn(email, password) {
+      if (config.isMock) {
+        const data = getMockData();
+        const user = data.users.find(u => u.email === email && u.password === password);
+        if (!user) {
+          throw new Error('Invalid email or password');
+        }
+        const sessionUser = { id: user.id, email: user.email, fullName: user.fullName, role: user.role, skills: user.skills || '' };
+        storage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(sessionUser));
+        return sessionUser;
+      } else {
+        const { data: authData, error: authError } = await supabaseClient.auth.signInWithPassword({
+          email,
+          password
+        });
+        if (authError) throw authError;
+
+        // Fetch additional profile data
+        const { data: profileData, error: profileError } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', authData.user.id)
+          .single();
+
+        if (profileError) throw profileError;
+
+        const sessionUser = {
+          id: authData.user.id,
+          email: authData.user.email,
+          fullName: profileData.full_name,
+          role: profileData.role,
+          skills: profileData.skills || ''
+        };
+        storage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(sessionUser));
+        return sessionUser;
+      }
+    },
+
+    async signOut() {
+      storage.removeItem(STORAGE_KEYS.CURRENT_USER);
+      if (!config.isMock) {
+        await supabaseClient.auth.signOut();
+      }
+      return true;
+    },
+
+    getCurrentUser() {
+      try {
+        const user = storage.getItem(STORAGE_KEYS.CURRENT_USER);
+        return user ? JSON.parse(user) : null;
+      } catch (e) {
+        console.error('Failed to parse current user:', e);
+        storage.removeItem(STORAGE_KEYS.CURRENT_USER);
+        return null;
+      }
+    }
+  },
+
+  // Opportunity Operations
+  opportunities: {
+    async list() {
+      if (config.isMock) {
+        const data = getMockData();
+        return [...data.opportunities].reverse(); // newest first
+      } else {
+        const { data: opps, error } = await supabase
+          .from('opportunities')
+          .select(`
+            id,
+            title,
+            description,
+            location,
+            type,
+            date,
+            created_at,
+            ngo_id,
+            profiles:ngo_id (full_name)
+          `)
+          .order('created_at', { ascending: false });
+        
+        if (error) throw error;
+        
+        // Map fields to match standard format
+        return opps.map(opp => ({
+          id: opp.id,
+          ngoId: opp.ngo_id,
+          ngoName: opp.profiles?.full_name || 'Unknown NGO',
+          title: opp.title,
+          description: opp.description,
+          location: opp.location,
+          type: opp.type,
+          date: opp.date,
+          createdAt: opp.created_at
+        }));
+      }
+    },
+
+    async create(title, description, location, type, date) {
+      const currentUser = db.auth.getCurrentUser();
+      if (!currentUser || currentUser.role !== 'ngo') {
+        throw new Error('Unauthorized: Only NGOs can post opportunities');
+      }
+
+      if (config.isMock) {
+        const data = getMockData();
+        const newOpp = {
+          id: generateId(),
+          ngoId: currentUser.id,
+          ngoName: currentUser.fullName,
+          title,
+          description,
+          location,
+          type,
+          date,
+          createdAt: new Date().toISOString().split('T')[0]
+        };
+        data.opportunities.push(newOpp);
+        saveMockData(data);
+        return newOpp;
+      } else {
+        const { data: newOpp, error } = await supabase
+          .from('opportunities')
+          .insert({
+            ngo_id: currentUser.id,
+            title,
+            description,
+            location,
+            type,
+            date
+          })
+          .select()
+          .single();
+
+        if (error) throw error;
+        return newOpp;
+      }
+    },
+
+    async delete(id) {
+      const currentUser = db.auth.getCurrentUser();
+      if (!currentUser || currentUser.role !== 'ngo') {
+        throw new Error('Unauthorized');
+      }
+
+      if (config.isMock) {
+        const data = getMockData();
+        // Check ownership
+        const opp = data.opportunities.find(o => o.id === id);
+        if (!opp) throw new Error('Opportunity not found');
+        if (opp.ngoId !== currentUser.id) throw new Error('Unauthorized');
+
+        data.opportunities = data.opportunities.filter(o => o.id !== id);
+        // Clean up signups
+        data.signups = data.signups.filter(s => s.opportunityId !== id);
+        saveMockData(data);
+        return true;
+      } else {
+        const { error } = await supabase
+          .from('opportunities')
+          .delete()
+          .eq('id', id)
+          .eq('ngo_id', currentUser.id);
+
+        if (error) throw error;
+        return true;
+      }
+    }
+  },
+
+  // Signup Operations
+  signups: {
+    async create(opportunityId) {
+      const currentUser = db.auth.getCurrentUser();
+      if (!currentUser || currentUser.role !== 'volunteer') {
+        throw new Error('Unauthorized: Only volunteers can sign up');
+      }
+
+      if (config.isMock) {
+        const data = getMockData();
+        
+        // Check if already signed up
+        const existing = data.signups.find(s => s.opportunityId === opportunityId && s.volunteerId === currentUser.id);
+        if (existing) {
+          throw new Error('You have already signed up for this opportunity');
+        }
+
+        const newSignup = {
+          id: generateId(),
+          opportunityId,
+          volunteerId: currentUser.id,
+          volunteerName: currentUser.fullName,
+          volunteerEmail: currentUser.email,
+          status: 'pending',
+          createdAt: new Date().toISOString().split('T')[0]
+        };
+        
+        data.signups.push(newSignup);
+        saveMockData(data);
+        return newSignup;
+      } else {
+        const { data: newSignup, error } = await supabase
+          .from('signups')
+          .insert({
+            opportunity_id: opportunityId,
+            volunteer_id: currentUser.id,
+            status: 'pending'
+          })
+          .select()
+          .single();
+
+        if (error) {
+          if (error.code === '23505') { // unique violation
+            throw new Error('You have already signed up for this opportunity');
+          }
+          throw error;
+        }
+        return newSignup;
+      }
+    },
+
+    async listForVolunteer(volunteerId) {
+      if (config.isMock) {
+        const data = getMockData();
+        return data.signups
+          .filter(s => s.volunteerId === volunteerId)
+          .map(s => {
+            const opp = data.opportunities.find(o => o.id === s.opportunityId);
+            return {
+              ...s,
+              opportunityTitle: opp ? opp.title : 'Deleted Opportunity',
+              ngoName: opp ? opp.ngoName : 'Deleted NGO',
+              date: opp ? opp.date : '',
+              location: opp ? opp.location : '',
+              type: opp ? opp.type : ''
+            };
+          });
+      } else {
+        const { data: list, error } = await supabase
+          .from('signups')
+          .select(`
+            id,
+            status,
+            created_at,
+            opportunity:opportunity_id (
+              title,
+              date,
+              location,
+              type,
+              profiles:ngo_id (full_name)
+            )
+          `)
+          .eq('volunteer_id', volunteerId);
+
+        if (error) throw error;
+        return list.map(item => ({
+          id: item.id,
+          status: item.status,
+          createdAt: item.created_at,
+          opportunityTitle: item.opportunity?.title || 'Deleted Opportunity',
+          ngoName: item.opportunity?.profiles?.full_name || 'Deleted NGO',
+          date: item.opportunity?.date || '',
+          location: item.opportunity?.location || '',
+          type: item.opportunity?.type || ''
+        }));
+      }
+    },
+
+    async listForNgo(ngoId) {
+      if (config.isMock) {
+        const data = getMockData();
+        // Get all opportunities owned by this NGO
+        const myOppIds = data.opportunities.filter(o => o.ngoId === ngoId).map(o => o.id);
+        
+        return data.signups
+          .filter(s => myOppIds.includes(s.opportunityId))
+          .map(s => {
+            const opp = data.opportunities.find(o => o.id === s.opportunityId);
+            return {
+              ...s,
+              opportunityTitle: opp ? opp.title : 'Deleted Opportunity'
+            };
+          });
+      } else {
+        // Query signups joining opportunities where ngo_id matches
+        const { data: list, error } = await supabase
+          .from('signups')
+          .select(`
+            id,
+            status,
+            created_at,
+            volunteer:volunteer_id (
+              id,
+              full_name,
+              email,
+              skills
+            ),
+            opportunity:opportunity_id (
+              id,
+              title,
+              ngo_id
+            )
+          `)
+          .eq('opportunity.ngo_id', ngoId);
+
+        if (error) throw error;
+
+        // Since postgrest filters nested relationships but keeps parent nodes,
+        // we filter out signups where the joined opportunity is null (not belonging to this NGO)
+        return list
+          .filter(item => item.opportunity !== null)
+          .map(item => ({
+            id: item.id,
+            opportunityId: item.opportunity.id,
+            opportunityTitle: item.opportunity.title,
+            volunteerId: item.volunteer.id,
+            volunteerName: item.volunteer.full_name,
+            volunteerEmail: item.volunteer.email,
+            skills: item.volunteer.skills || 'No skills listed',
+            status: item.status,
+            createdAt: item.created_at
+          }));
+      }
+    },
+
+    async updateStatus(signupId, status) {
+      const currentUser = db.auth.getCurrentUser();
+      if (!currentUser || currentUser.role !== 'ngo') {
+        throw new Error('Unauthorized');
+      }
+
+      if (config.isMock) {
+        const data = getMockData();
+        const signup = data.signups.find(s => s.id === signupId);
+        if (!signup) throw new Error('Registration not found');
+        
+        // Verify NGO owns the corresponding opportunity
+        const opp = data.opportunities.find(o => o.id === signup.opportunityId);
+        if (!opp || opp.ngoId !== currentUser.id) {
+          throw new Error('Unauthorized');
+        }
+
+        signup.status = status;
+        saveMockData(data);
+        return signup;
+      } else {
+        const { data: updated, error } = await supabase
+          .from('signups')
+          .update({ status })
+          .eq('id', signupId)
+          .select()
+          .single();
+
+        if (error) throw error;
+        return updated;
+      }
+    },
+
+    async delete(signupId) {
+      const currentUser = db.auth.getCurrentUser();
+      if (!currentUser || currentUser.role !== 'volunteer') {
+        throw new Error('Unauthorized');
+      }
+
+      if (config.isMock) {
+        const data = getMockData();
+        const signup = data.signups.find(s => s.id === signupId);
+        if (!signup) throw new Error('Registration not found');
+        if (signup.volunteerId !== currentUser.id) throw new Error('Unauthorized');
+
+        data.signups = data.signups.filter(s => s.id !== signupId);
+        saveMockData(data);
+        return true;
+      } else {
+        const { error } = await supabase
+          .from('signups')
+          .delete()
+          .eq('id', signupId)
+          .eq('volunteer_id', currentUser.id);
+
+        if (error) throw error;
+        return true;
+      }
+    }
+  }
+};
+
+window.config = config;
+window.db = db;
+
+
+</script>
+<script>
+// Global variables db, config, and storage are already declared globally in db.js
+
+// ==========================================================================
+// 1. Application State & DOM Cache
+// ==========================================================================
+const state = {
+  currentUser: null,
+  activeScreen: 'loading', // 'loading', 'auth', 'volunteer', 'ngo'
+  activeTab: 'browse',     // volunteer: 'browse'/'my-signups', ngo: 'my-listings'/'applicants'
+  opportunities: [],
+  signups: []
+};
+
+// DOM Cache
+let DOM = {};
+
+function initDomCache() {
+  DOM = {
+    appContainer: document.getElementById('app-container'),
+    
+    // Screens
+    screenLoading: document.getElementById('screen-loading'),
+    screenAuth: document.getElementById('screen-auth'),
+    screenVolunteer: document.getElementById('screen-volunteer'),
+    screenNgo: document.getElementById('screen-ngo'),
+
+    // Header & Profile
+    dbConfigBadge: document.getElementById('db-config-badge'),
+    navUserProfile: document.getElementById('nav-user-profile'),
+    navUsername: document.getElementById('nav-username'),
+    navUserRole: document.getElementById('nav-user-role'),
+    userAvatarInitials: document.getElementById('user-avatar-initials'),
+    signOutBtn: document.getElementById('sign-out-btn'),
+    headerLogoBtn: document.getElementById('header-logo-btn'),
+
+    // Auth Screen
+    authForm: document.getElementById('auth-form'),
+    authAlert: document.getElementById('auth-alert'),
+    authSubmitBtn: document.getElementById('auth-submit-btn'),
+    tabLogin: document.getElementById('tab-login'),
+    tabRegister: document.getElementById('tab-register'),
+    authSubtitle: document.getElementById('auth-subtitle'),
+    regNameInput: document.getElementById('reg-name'),
+    regSkillsInput: document.getElementById('reg-skills'),
+    authEmailInput: document.getElementById('auth-email'),
+    authPasswordInput: document.getElementById('auth-password'),
+    roleCards: document.querySelectorAll('.role-card'),
+    volunteerSkillsGroup: document.querySelector('.volunteer-skills-group'),
+    registerOnlyElements: document.querySelectorAll('.register-only'),
+
+    // Volunteer Dashboard
+    volWelcomeTitle: document.getElementById('volunteer-welcome-title'),
+    volTabBrowse: document.getElementById('vol-tab-browse'),
+    volTabMySignups: document.getElementById('vol-tab-my-signups'),
+    volViewBrowse: document.getElementById('vol-view-browse'),
+    volViewMySignups: document.getElementById('vol-view-my-signups'),
+    mySignupsCount: document.getElementById('my-signups-count'),
+    searchOpps: document.getElementById('search-opps'),
+    filterType: document.getElementById('filter-type'),
+    opportunitiesGrid: document.getElementById('opportunities-grid'),
+    opportunitiesEmptyState: document.getElementById('opportunities-empty-state'),
+    mySignupsTableBody: document.getElementById('my-signups-table-body'),
+    mySignupsEmptyState: document.getElementById('my-signups-empty-state'),
+    volGoBrowseBtn: document.getElementById('vol-go-browse-btn'),
+
+    // NGO Dashboard
+    ngoWelcomeTitle: document.getElementById('ngo-welcome-title'),
+    ngoTabMyListings: document.getElementById('ngo-tab-my-listings'),
+    ngoTabApplicants: document.getElementById('ngo-tab-applicants'),
+    ngoViewListings: document.getElementById('ngo-view-listings'),
+    ngoViewApplicants: document.getElementById('ngo-view-applicants'),
+    applicantsCount: document.getElementById('applicants-count'),
+    ngoListingsGrid: document.getElementById('ngo-listings-grid'),
+    ngoListingsEmptyState: document.getElementById('ngo-listings-empty-state'),
+    applicantsTableBody: document.getElementById('applicants-table-body'),
+    ngoApplicantsEmptyState: document.getElementById('ngo-applicants-empty-state'),
+    ngoPostNewBtn: document.getElementById('ngo-post-new-btn'),
+    ngoPostFirstBtn: document.getElementById('ngo-post-first-btn'),
+
+    // Modals
+    dbConfigModal: document.getElementById('db-config-modal'),
+    dbConfigForm: document.getElementById('db-config-form'),
+    cfgUrl: document.getElementById('cfg-url'),
+    cfgKey: document.getElementById('cfg-key'),
+    btnResetSandbox: document.getElementById('btn-reset-sandbox'),
+    
+    postOppModal: document.getElementById('post-opp-modal'),
+    postOppForm: document.getElementById('post-opp-form'),
+    oppTitle: document.getElementById('opp-title'),
+    oppType: document.getElementById('opp-type'),
+    oppLocation: document.getElementById('opp-location'),
+    oppDate: document.getElementById('opp-date'),
+    oppDesc: document.getElementById('opp-desc'),
+    
+    modalCloseBtns: document.querySelectorAll('.modal-close-btn, .modal-close-btn-action, .modal-overlay')
+  };
+}
+
+// Mode flags
+let isRegisterMode = false;
+
+// ==========================================================================
+// 1.5. Icon Renderer Helper (Offline Safe)
+// ==========================================================================
+function createIconsSafe() {
+  if (window.lucide && typeof window.lucide.createIcons === 'function') {
+    window.lucide.createIcons();
+  } else {
+    console.warn('Lucide icons library not loaded.');
+  }
+}
+
+// ==========================================================================
+// 2. Toast Notification Helper
+// ==========================================================================
+function showToast(message, type = 'success') {
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.innerHTML = `
+    <i data-lucide="${type === 'success' ? 'check-circle' : 'alert-circle'}"></i>
+    <span>${message}</span>
+  `;
+  document.body.appendChild(toast);
+  createIconsSafe();
+  
+  // Trigger animation reflow
+  setTimeout(() => toast.classList.add('show'), 10);
+  
+  // Remove after time
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 3500);
+}
+
+// Add CSS variables for Toast into head dynamically
+const toastStyle = document.createElement('style');
+toastStyle.textContent = `
+  .toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 1rem 1.5rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-sm);
+    color: var(--text-main);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    z-index: 9999;
+    transform: translateY(100px);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .toast.show {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  .toast-success {
+    border-left: 4px solid var(--secondary);
+  }
+  .toast-success i {
+    color: var(--secondary);
+  }
+  .toast-error {
+    border-left: 4px solid var(--danger);
+  }
+  .toast-error i {
+    color: var(--danger);
+  }
+`;
+document.head.appendChild(toastStyle);
+
+// ==========================================================================
+// 3. Screen Navigation Routing & UI Syncing
+// ==========================================================================
+function setScreen(screenName) {
+  state.activeScreen = screenName;
+  
+  // Hide all screens
+  DOM.screenLoading.classList.add('hidden');
+  DOM.screenAuth.classList.add('hidden');
+  DOM.screenVolunteer.classList.add('hidden');
+  DOM.screenNgo.classList.add('hidden');
+
+  // Show selected screen
+  if (screenName === 'loading') DOM.screenLoading.classList.remove('hidden');
+  else if (screenName === 'auth') DOM.screenAuth.classList.remove('hidden');
+  else if (screenName === 'volunteer') DOM.screenVolunteer.classList.remove('hidden');
+  else if (screenName === 'ngo') DOM.screenNgo.classList.remove('hidden');
+
+  // Sync Header profile details
+  if (state.currentUser) {
+    DOM.navUserProfile.classList.remove('hidden');
+    DOM.navUsername.textContent = state.currentUser.fullName;
+    DOM.navUserRole.textContent = state.currentUser.role === 'ngo' ? 'NGO Organization' : 'Volunteer';
+    
+    // Initials for avatar
+    const words = state.currentUser.fullName.split(' ');
+    const initials = words.map(w => w[0]).join('').substring(0, 2).toUpperCase();
+    DOM.userAvatarInitials.textContent = initials;
+  } else {
+    DOM.navUserProfile.classList.add('hidden');
+  }
+
+  createIconsSafe();
+}
+
+function syncDbBadge() {
+  if (config.isMock) {
+    DOM.dbConfigBadge.className = 'db-badge mock-mode';
+    DOM.dbConfigBadge.querySelector('.badge-label').textContent = 'Sandbox Mode';
+  } else {
+    DOM.dbConfigBadge.className = 'db-badge supabase-mode';
+    DOM.dbConfigBadge.querySelector('.badge-label').textContent = 'Supabase Connected';
+  }
+}
+
+// ==========================================================================
+// 4. Data Fetching and Workspace Bootstrapping
+// ==========================================================================
+async function loadWorkspaceData() {
+  if (!state.currentUser) return;
+
+  try {
+    if (state.currentUser.role === 'volunteer') {
+      // Load volunteer side: listings and individual signups
+      state.opportunities = await db.opportunities.list();
+      state.signups = await db.signups.listForVolunteer(state.currentUser.id);
+      
+      DOM.volWelcomeTitle.textContent = `Welcome back, ${state.currentUser.fullName.split(' ')[0]}!`;
+      DOM.mySignupsCount.textContent = state.signups.length;
+      
+      renderVolunteerOpportunities();
+      renderVolunteerSignups();
+    } else if (state.currentUser.role === 'ngo') {
+      // Load NGO side: listings and applicant lists
+      state.opportunities = await db.opportunities.list();
+      state.signups = await db.signups.listForNgo(state.currentUser.id);
+
+      DOM.ngoWelcomeTitle.textContent = state.currentUser.fullName;
+      
+      // Filter count of pending applicants
+      const pendingCount = state.signups.filter(s => s.status === 'pending').length;
+      DOM.applicantsCount.textContent = pendingCount;
+
+      renderNgoListings();
+      renderNgoApplicants();
+    }
+  } catch (error) {
+    console.error('Error loading workspace data:', error);
+    showToast('Failed to sync data: ' + error.message, 'error');
+  }
+}
+
+// ==========================================================================
+// 5. RENDERING: Volunteer Dashboard Functions
+// ==========================================================================
+function renderVolunteerOpportunities() {
+  const searchQuery = DOM.searchOpps.value.toLowerCase();
+  const locationFilter = DOM.filterType.value; // 'all', 'remote', 'in-person', 'hybrid'
+
+  // Filter opportunities
+  const filtered = state.opportunities.filter(opp => {
+    const matchesSearch = 
+      opp.title.toLowerCase().includes(searchQuery) ||
+      opp.description.toLowerCase().includes(searchQuery) ||
+      opp.ngoName.toLowerCase().includes(searchQuery) ||
+      opp.location.toLowerCase().includes(searchQuery);
+
+    const matchesType = locationFilter === 'all' || opp.type === locationFilter;
+
+    return matchesSearch && matchesType;
+  });
+
+  DOM.opportunitiesGrid.innerHTML = '';
+
+  if (filtered.length === 0) {
+    DOM.opportunitiesEmptyState.classList.remove('hidden');
+    return;
+  }
+  
+  DOM.opportunitiesEmptyState.classList.add('hidden');
+
+  filtered.forEach(opp => {
+    // Cross-reference user signups to check application status
+    const appliedRecord = state.signups.find(s => s.opportunityId === opp.id);
+    
+    let actionElement = '';
+    if (appliedRecord) {
+      const status = appliedRecord.status; // pending, approved, declined
+      let statusClass = 'pending';
+      if (status === 'approved') statusClass = 'approved';
+      if (status === 'declined') statusClass = 'declined';
+      
+      actionElement = `
+        <div class="status-pill ${statusClass}">
+          <i data-lucide="${status === 'approved' ? 'check-circle-2' : status === 'declined' ? 'x-circle' : 'clock'}"></i>
+          <span>${status}</span>
+        </div>
+      `;
+    } else {
+      actionElement = `
+        <button class="btn btn-primary btn-block signup-action-btn" data-opp-id="${opp.id}">
+          Apply / Sign Up
+        </button>
+      `;
+    }
+
+    const typeBadgeClass = 
+      opp.type === 'remote' ? 'badge-remote' : 
+      opp.type === 'hybrid' ? 'badge-hybrid' : 'badge-in-person';
+
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-header">
+        <span class="ngo-badge">${opp.ngoName}</span>
+        <span class="badge ${typeBadgeClass}">${opp.type}</span>
+      </div>
+      <h3 class="opp-title">${opp.title}</h3>
+      <p class="opp-desc">${opp.description}</p>
+      
+      <div class="opp-meta-list">
+        <div class="opp-meta-item">
+          <i data-lucide="map-pin"></i>
+          <span>${opp.location}</span>
+        </div>
+        <div class="opp-meta-item">
+          <i data-lucide="calendar"></i>
+          <span>Date: ${opp.date}</span>
+        </div>
+      </div>
+      
+      <div class="card-actions">
+        ${actionElement}
+      </div>
+    `;
+
+    DOM.opportunitiesGrid.appendChild(card);
+  });
+
+  // Attach signup event listeners
+  document.querySelectorAll('.signup-action-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const oppId = e.currentTarget.getAttribute('data-opp-id');
+      e.currentTarget.disabled = true;
+      e.currentTarget.textContent = 'Submitting...';
+
+      try {
+        await db.signups.create(oppId);
+        showToast('Successfully registered for opportunity!');
+        await loadWorkspaceData(); // refresh list
+      } catch (err) {
+        showToast(err.message, 'error');
+        e.currentTarget.disabled = false;
+        e.currentTarget.textContent = 'Apply / Sign Up';
+      }
+    });
+  });
+
+  createIconsSafe();
+}
+
+function renderVolunteerSignups() {
+  DOM.mySignupsTableBody.innerHTML = '';
+  
+  if (state.signups.length === 0) {
+    DOM.mySignupsTableBody.closest('.table-container').classList.add('hidden');
+    DOM.mySignupsEmptyState.classList.remove('hidden');
+    return;
+  }
+
+  DOM.mySignupsTableBody.closest('.table-container').classList.remove('hidden');
+  DOM.mySignupsEmptyState.classList.add('hidden');
+
+  state.signups.forEach(signup => {
+    const tr = document.createElement('tr');
+    
+    const status = signup.status;
+    let statusClass = 'pending';
+    if (status === 'approved') statusClass = 'approved';
+    if (status === 'declined') statusClass = 'declined';
+
+    const typeBadgeClass = 
+      signup.type === 'remote' ? 'badge-remote' : 
+      signup.type === 'hybrid' ? 'badge-hybrid' : 'badge-in-person';
+
+    // Cancel action only if status is pending
+    const actionCell = signup.status === 'pending' 
+      ? `<button class="btn btn-secondary btn-icon-only cancel-signup-btn" data-signup-id="${signup.id}" title="Withdraw Application">
+           <i data-lucide="trash-2" style="color: var(--danger)"></i>
+         </button>`
+      : '<span style="color: var(--text-muted); font-size: 0.8rem">Finalized</span>';
+
+    tr.innerHTML = `
+      <td><strong>${signup.opportunityTitle}</strong></td>
+      <td>${signup.ngoName}</td>
+      <td>${signup.date}</td>
+      <td>
+        <span class="badge ${typeBadgeClass}" style="font-size: 0.65rem">${signup.type}</span>
+        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px">${signup.location}</div>
+      </td>
+      <td>
+        <span class="status-pill ${statusClass}">
+          <span class="badge-dot"></span>
+          ${signup.status}
+        </span>
+      </td>
+      <td>${actionCell}</td>
+    `;
+
+    DOM.mySignupsTableBody.appendChild(tr);
+  });
+
+  // Attach cancel listeners
+  document.querySelectorAll('.cancel-signup-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const signupId = e.currentTarget.getAttribute('data-signup-id');
+      if (confirm('Are you sure you want to withdraw your application?')) {
+        try {
+          await db.signups.delete(signupId);
+          showToast('Withdrew application successfully.');
+          await loadWorkspaceData();
+        } catch (err) {
+          showToast('Failed to withdraw application: ' + err.message, 'error');
+        }
+      }
+    });
+  });
+
+  createIconsSafe();
+}
+
+// ==========================================================================
+// 6. RENDERING: NGO Dashboard Functions
+// ==========================================================================
+function renderNgoListings() {
+  DOM.ngoListingsGrid.innerHTML = '';
+
+  const myOpps = state.opportunities.filter(o => o.ngoId === state.currentUser.id);
+
+  if (myOpps.length === 0) {
+    DOM.ngoListingsGrid.classList.add('hidden');
+    DOM.ngoListingsEmptyState.classList.remove('hidden');
+    return;
+  }
+
+  DOM.ngoListingsGrid.classList.remove('hidden');
+  DOM.ngoListingsEmptyState.classList.add('hidden');
+
+  myOpps.forEach(opp => {
+    // Count applicants for this opportunity
+    const count = state.signups.filter(s => s.opportunityId === opp.id).length;
+    const pendingCount = state.signups.filter(s => s.opportunityId === opp.id && s.status === 'pending').length;
+
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-header">
+        <span class="ngo-badge">Our Listing</span>
+        <span class="badge ${opp.type === 'remote' ? 'badge-remote' : opp.type === 'hybrid' ? 'badge-hybrid' : 'badge-in-person'}">${opp.type}</span>
+      </div>
+      <h3 class="opp-title">${opp.title}</h3>
+      <p class="opp-desc">${opp.description}</p>
+      
+      <div class="opp-meta-list">
+        <div class="opp-meta-item">
+          <i data-lucide="map-pin"></i>
+          <span>${opp.location}</span>
+        </div>
+        <div class="opp-meta-item">
+          <i data-lucide="calendar"></i>
+          <span>Scheduled: ${opp.date}</span>
+        </div>
+        <div class="opp-meta-item">
+          <i data-lucide="users"></i>
+          <span>${count} Applicants (${pendingCount} pending)</span>
+        </div>
+      </div>
+      
+      <div class="card-actions">
+        <button class="btn btn-secondary btn-block delete-opp-btn" data-opp-id="${opp.id}">
+          <i data-lucide="trash-2"></i> Delete Opportunity
+        </button>
+      </div>
+    `;
+
+    DOM.ngoListingsGrid.appendChild(card);
+  });
+
+  // Attach delete listeners
+  document.querySelectorAll('.delete-opp-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const oppId = e.currentTarget.getAttribute('data-opp-id');
+      if (confirm('Are you sure you want to delete this listing? This will also remove any volunteer applications.')) {
+        try {
+          await db.opportunities.delete(oppId);
+          showToast('Opportunity deleted successfully.');
+          await loadWorkspaceData();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      }
+    });
+  });
+
+  createIconsSafe();
+}
+
+function renderNgoApplicants() {
+  DOM.applicantsTableBody.innerHTML = '';
+
+  if (state.signups.length === 0) {
+    DOM.applicantsTableBody.closest('.table-container').classList.add('hidden');
+    DOM.ngoApplicantsEmptyState.classList.remove('hidden');
+    return;
+  }
+
+  DOM.applicantsTableBody.closest('.table-container').classList.remove('hidden');
+  DOM.ngoApplicantsEmptyState.classList.add('hidden');
+
+  state.signups.forEach(signup => {
+    const tr = document.createElement('tr');
+    
+    const status = signup.status;
+    let statusClass = 'pending';
+    if (status === 'approved') statusClass = 'approved';
+    if (status === 'declined') statusClass = 'declined';
+
+    let actionButtons = '';
+    if (signup.status === 'pending') {
+      actionButtons = `
+        <div style="display: flex; gap: 0.5rem">
+          <button class="btn btn-primary btn-icon-only approve-btn" data-signup-id="${signup.id}" title="Approve volunteer">
+            <i data-lucide="check"></i>
+          </button>
+          <button class="btn btn-secondary btn-icon-only decline-btn" style="background: hsla(350, 80%, 55%, 0.15); border-color: hsla(350, 80%, 55%, 0.3); color: var(--danger)" data-signup-id="${signup.id}" title="Decline volunteer">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      `;
+    } else {
+      actionButtons = `<span style="color: var(--text-muted); font-size: 0.8rem">Closed</span>`;
+    }
+
+    tr.innerHTML = `
+      <td><strong>${signup.volunteerName}</strong></td>
+      <td><a href="mailto:${signup.volunteerEmail}">${signup.volunteerEmail}</a></td>
+      <td><div style="max-width: 250px; font-size: 0.85rem">${signup.skills || 'No skills listed'}</div></td>
+      <td><span style="color: var(--primary); font-weight: 600">${signup.opportunityTitle}</span></td>
+      <td>
+        <span class="status-pill ${statusClass}">
+          <span class="badge-dot"></span>
+          ${signup.status}
+        </span>
+      </td>
+      <td>${actionButtons}</td>
+    `;
+
+    DOM.applicantsTableBody.appendChild(tr);
+  });
+
+  // Attach approve/decline event listeners
+  document.querySelectorAll('.approve-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const id = e.currentTarget.getAttribute('data-signup-id');
+      try {
+        await db.signups.updateStatus(id, 'approved');
+        showToast('Applicant approved!');
+        await loadWorkspaceData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.decline-btn').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      const id = e.currentTarget.getAttribute('data-signup-id');
+      try {
+        await db.signups.updateStatus(id, 'declined');
+        showToast('Applicant declined.');
+        await loadWorkspaceData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  });
+
+  createIconsSafe();
+}
+
+// ==========================================================================
+// 7. Event Handler Configurations & Initialization
+// ==========================================================================
+function initEventListeners() {
+  
+  // Auth Screen Switch Tabs
+  DOM.tabLogin.addEventListener('click', () => {
+    isRegisterMode = false;
+    DOM.tabLogin.classList.add('active');
+    DOM.tabRegister.classList.remove('active');
+    DOM.authSubtitle.textContent = 'Sign in to search and apply for volunteer opportunities';
+    DOM.authSubmitBtn.querySelector('span').textContent = 'Sign In';
+    DOM.registerOnlyElements.forEach(el => el.classList.add('hidden'));
+    DOM.volunteerSkillsGroup.classList.add('hidden');
+    DOM.authAlert.classList.add('hidden');
+  });
+
+  DOM.tabRegister.addEventListener('click', () => {
+    isRegisterMode = true;
+    DOM.tabRegister.classList.add('active');
+    DOM.tabLogin.classList.remove('active');
+    DOM.authSubtitle.textContent = 'Create a free account to join VolunteerConnect';
+    DOM.authSubmitBtn.querySelector('span').textContent = 'Create Account';
+    DOM.registerOnlyElements.forEach(el => el.classList.remove('hidden'));
+    
+    // Check role to toggle skills
+    const selectedRole = document.querySelector('input[name="reg-role"]:checked').value;
+    if (selectedRole === 'volunteer') {
+      DOM.volunteerSkillsGroup.classList.remove('hidden');
+    } else {
+      DOM.volunteerSkillsGroup.classList.add('hidden');
+    }
+    DOM.authAlert.classList.add('hidden');
+  });
+
+  // Handle Auth role selection grids
+  DOM.roleCards.forEach(card => {
+    card.addEventListener('click', (e) => {
+      DOM.roleCards.forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      const radio = card.querySelector('input[type="radio"]');
+      radio.checked = true;
+      
+      // Toggle skills block
+      if (radio.value === 'volunteer') {
+        DOM.volunteerSkillsGroup.classList.remove('hidden');
+      } else {
+        DOM.volunteerSkillsGroup.classList.add('hidden');
+      }
+    });
+  });
+
+  // Authentication Submission
+  DOM.authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    DOM.authAlert.classList.add('hidden');
+    
+    const email = DOM.authEmailInput.value;
+    const password = DOM.authPasswordInput.value;
+    
+    try {
+      if (isRegisterMode) {
+        const fullName = DOM.regNameInput.value;
+        const role = document.querySelector('input[name="reg-role"]:checked').value;
+        const skills = DOM.regSkillsInput.value;
+        
+        if (!fullName) throw new Error('Please enter your full name / organization name');
+
+        DOM.authSubmitBtn.disabled = true;
+        DOM.authSubmitBtn.querySelector('span').textContent = 'Creating account...';
+        state.currentUser = await db.auth.signUp(email, password, fullName, role, skills);
+        showToast('Account created successfully!');
+      } else {
+        DOM.authSubmitBtn.disabled = true;
+        DOM.authSubmitBtn.querySelector('span').textContent = 'Signing in...';
+        state.currentUser = await db.auth.signIn(email, password);
+        showToast('Logged in successfully.');
+      }
+      
+      // Post-auth redirect
+      await loadWorkspaceData();
+      setScreen(state.currentUser.role);
+    } catch (err) {
+      console.error(err);
+      DOM.authAlert.classList.remove('hidden');
+      DOM.authAlert.querySelector('.alert-message').textContent = err.message || 'Authentication failed';
+    } finally {
+      DOM.authSubmitBtn.disabled = false;
+      DOM.authSubmitBtn.querySelector('span').textContent = isRegisterMode ? 'Create Account' : 'Sign In';
+    }
+  });
+
+  // Sign out Button
+  DOM.signOutBtn.addEventListener('click', async () => {
+    await db.auth.signOut();
+    state.currentUser = null;
+    state.opportunities = [];
+    state.signups = [];
+    
+    // Clear forms
+    DOM.authForm.reset();
+    
+    setScreen('auth');
+    showToast('Signed out successfully.');
+  });
+
+  // Volunteer tabs
+  DOM.volTabBrowse.addEventListener('click', () => {
+    DOM.volTabBrowse.classList.add('active');
+    DOM.volTabMySignups.classList.remove('active');
+    DOM.volViewBrowse.classList.remove('hidden');
+    DOM.volViewMySignups.classList.add('hidden');
+  });
+
+  DOM.volTabMySignups.addEventListener('click', () => {
+    DOM.volTabMySignups.classList.add('active');
+    DOM.volTabBrowse.classList.remove('active');
+    DOM.volViewMySignups.classList.remove('hidden');
+    DOM.volViewBrowse.classList.add('hidden');
+  });
+
+  DOM.volGoBrowseBtn.addEventListener('click', () => {
+    DOM.volTabBrowse.click();
+  });
+
+  // NGO tabs
+  DOM.ngoTabMyListings.addEventListener('click', () => {
+    DOM.ngoTabMyListings.classList.add('active');
+    DOM.ngoTabApplicants.classList.remove('active');
+    DOM.ngoViewListings.classList.remove('hidden');
+    DOM.ngoViewApplicants.classList.add('hidden');
+  });
+
+  DOM.ngoTabApplicants.addEventListener('click', () => {
+    DOM.ngoTabApplicants.classList.add('active');
+    DOM.ngoTabMyListings.classList.remove('active');
+    DOM.ngoViewApplicants.classList.remove('hidden');
+    DOM.ngoViewListings.classList.add('hidden');
+  });
+
+  // Header Logo click brings to dashboard if logged in
+  DOM.headerLogoBtn.addEventListener('click', () => {
+    if (state.currentUser) {
+      setScreen(state.currentUser.role);
+    }
+  });
+
+  // Search and Filters
+  DOM.searchOpps.addEventListener('input', renderVolunteerOpportunities);
+  DOM.filterType.addEventListener('change', renderVolunteerOpportunities);
+
+  // --- MODAL TRIGGERS ---
+  
+  // Database Config Modal
+  DOM.dbConfigBadge.addEventListener('click', () => {
+    DOM.cfgUrl.value = storage.getItem('ngo_connect_supabase_url') || '';
+    DOM.cfgKey.value = storage.getItem('ngo_connect_supabase_key') || '';
+    DOM.dbConfigModal.classList.remove('hidden');
+  });
+
+  // Database Save Config Submit
+  DOM.dbConfigForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = DOM.cfgUrl.value.trim();
+    const key = DOM.cfgKey.value.trim();
+    
+    if (!url || !key) {
+      showToast('Please enter both Supabase URL and Anon Key', 'error');
+      return;
+    }
+
+    db.saveConfig(url, key);
+  });
+
+  // Database Reset to Sandbox Mode
+  DOM.btnResetSandbox.addEventListener('click', () => {
+    if (confirm('Are you sure you want to reset to Sandbox mode? This will clear Supabase configurations but keep local mock database.')) {
+      db.saveConfig(null, null);
+    }
+  });
+
+  // NGO post opportunity modals
+  const openPostModal = () => {
+    // Default date to tomorrow
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    DOM.oppDate.value = tomorrow.toISOString().split('T')[0];
+    DOM.postOppModal.classList.remove('hidden');
+  };
+  DOM.ngoPostNewBtn.addEventListener('click', openPostModal);
+  DOM.ngoPostFirstBtn.addEventListener('click', openPostModal);
+
+  // NGO submit new opportunity
+  DOM.postOppForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = DOM.oppTitle.value.trim();
+    const type = DOM.oppType.value;
+    const location = DOM.oppLocation.value.trim();
+    const date = DOM.oppDate.value;
+    const desc = DOM.oppDesc.value.trim();
+
+    try {
+      await db.opportunities.create(title, desc, location, type, date);
+      showToast('New opportunity published!');
+      DOM.postOppForm.reset();
+      DOM.postOppModal.classList.add('hidden');
+      await loadWorkspaceData();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  // Modal Closures (close button, cancel action, overlay clicks)
+  DOM.modalCloseBtns.forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      // Find parent modal
+      const modal = e.currentTarget.closest('.modal');
+      if (modal) modal.classList.add('hidden');
+    });
+  });
+
+  // Close modals on Escape key
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      DOM.dbConfigModal.classList.add('hidden');
+      DOM.postOppModal.classList.add('hidden');
+    }
+  });
+}
+
+// ==========================================================================
+// 8. Application Bootstrap Initialize
+// ==========================================================================
+async function bootstrap() {
+  initDomCache();
+  syncDbBadge();
+  initEventListeners();
+  
+  // Set current year in footer
+  document.getElementById('footer-time').textContent = new Date().getFullYear();
+
+  // Check if user has active session
+  state.currentUser = db.auth.getCurrentUser();
+  
+  // Delay loading to show smooth connecting transition (simulating network)
+  setTimeout(async () => {
+    if (state.currentUser) {
+      await loadWorkspaceData();
+      setScreen(state.currentUser.role);
+    } else {
+      setScreen('auth');
+    }
+  }, 800);
+}
+
+// App initialized in global context on DOM ready (with immediate fallback if already loaded)
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => {
+    bootstrap();
+  });
+} else {
+  bootstrap();
+}
+
+</script><style>
+  .toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 1rem 1.5rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-sm);
+    color: var(--text-main);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    z-index: 9999;
+    transform: translateY(100px);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .toast.show {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  .toast-success {
+    border-left: 4px solid var(--secondary);
+  }
+  .toast-success i {
+    color: var(--secondary);
+  }
+  .toast-error {
+    border-left: 4px solid var(--danger);
+  }
+  .toast-error i {
+    color: var(--danger);
+  }
+</style>
+</head>
+<body>
+
+  <!-- App Wrapper -->
+  <div id="app-container">
+    
+    <!-- Top Navigation Bar -->
+    <header class="main-header">
+      <div class="header-logo" id="header-logo-btn">
+        <div class="logo-icon">
+          <i data-lucide="heart-handshake"></i>
+        </div>
+        <span class="logo-text">Volunteer<span>Connect</span></span>
+      </div>
+
+      <div class="header-actions">
+        <!-- DB Mode Badge (Clickable to open configuration) -->
+        <button id="db-config-badge" class="db-badge mock-mode" title="Click to configure Supabase Database">
+          <span class="badge-dot"></span>
+          <span class="badge-label">Sandbox Mode</span>
+          <i data-lucide="settings" class="inline-settings-icon"></i>
+        </button>
+
+        <!-- User profile details / Auth navigation -->
+        <div id="nav-user-profile" class="nav-profile hidden">
+          <div class="user-avatar-placeholder">
+            <span id="user-avatar-initials">U</span>
+          </div>
+          <div class="profile-details">
+            <span id="nav-username" class="nav-name">Username</span>
+            <span id="nav-user-role" class="nav-role">Volunteer</span>
+          </div>
+          <button id="sign-out-btn" class="btn btn-secondary btn-icon-only" title="Sign Out">
+            <i data-lucide="log-out"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      
+      <!-- LOADING SCREEN -->
+      <section id="screen-loading" class="screen active flex-center">
+        <div class="loader-container">
+          <div class="loader"></div>
+          <p>Connecting to database...</p>
+        </div>
+      </section>
+
+      <!-- AUTH SCREEN (Login / Registration) -->
+      <section id="screen-auth" class="screen hidden flex-center">
+        <div class="auth-card glass-panel">
+          <div class="auth-header">
+            <h2>Welcome to VolunteerConnect</h2>
+            <p id="auth-subtitle">Sign in to search and apply for volunteer opportunities</p>
+          </div>
+
+          <!-- Tab Selectors for Login / Sign Up -->
+          <div class="auth-tabs">
+            <button id="tab-login" class="auth-tab active">Sign In</button>
+            <button id="tab-register" class="auth-tab">Register</button>
+          </div>
+
+          <!-- Authentication Alerts -->
+          <div id="auth-alert" class="alert error hidden">
+            <i data-lucide="alert-circle"></i>
+            <span class="alert-message">Error message here</span>
+          </div>
+
+          <!-- AUTH FORM -->
+          <form id="auth-form" class="auth-form">
+            <!-- Full Name (Register Mode Only) -->
+            <div class="form-group register-only hidden">
+              <label for="reg-name">Full Name / Organization Name</label>
+              <div class="input-wrapper">
+                <i data-lucide="user" class="input-icon"></i>
+                <input type="text" id="reg-name" placeholder="John Doe or HelpHands NGO">
+              </div>
+            </div>
+
+            <!-- Email Address -->
+            <div class="form-group">
+              <label for="auth-email">Email Address</label>
+              <div class="input-wrapper">
+                <i data-lucide="mail" class="input-icon"></i>
+                <input type="email" id="auth-email" required="" placeholder="name@example.com">
+              </div>
+            </div>
+
+            <!-- Password -->
+            <div class="form-group">
+              <label for="auth-password">Password</label>
+              <div class="input-wrapper">
+                <i data-lucide="lock" class="input-icon"></i>
+                <input type="password" id="auth-password" required="" placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢">
+              </div>
+            </div>
+
+            <!-- Role Selection (Register Mode Only) -->
+            <div class="form-group register-only hidden">
+              <label>Join As</label>
+              <div class="role-selector-grid">
+                <label class="role-card active">
+                  <input type="radio" name="reg-role" value="volunteer" checked="">
+                  <i data-lucide="user-check" class="role-icon"></i>
+                  <div class="role-info">
+                    <span class="role-title">Volunteer</span>
+                    <span class="role-desc">Find opportunities and donate time</span>
+                  </div>
+                </label>
+                <label class="role-card">
+                  <input type="radio" name="reg-role" value="ngo">
+                  <i data-lucide="building-2" class="role-icon"></i>
+                  <div class="role-info">
+                    <span class="role-title">NGO Organization</span>
+                    <span class="role-desc">Post listings and manage applicants</span>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Volunteer Skills (Register Mode + Volunteer Only) -->
+            <div class="form-group register-only volunteer-skills-group hidden">
+              <label for="reg-skills">Skills &amp; Expertise (Optional)</label>
+              <div class="input-wrapper">
+                <i data-lucide="award" class="input-icon"></i>
+                <input type="text" id="reg-skills" placeholder="e.g. teaching, gardening, first aid, web dev">
+              </div>
+            </div>
+
+            <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-block">
+              <span>Sign In</span>
+              <i data-lucide="arrow-right"></i>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- VOLUNTEER WORKSPACE -->
+      <section id="screen-volunteer" class="screen hidden">
+        <div class="workspace-header">
+          <div class="welcome-text">
+            <h1 id="volunteer-welcome-title">Hello, Volunteer!</h1>
+            <p>Find and join community efforts around you or remote.</p>
+          </div>
+          
+          <!-- Workspace Navigation Tabs -->
+          <div class="workspace-tabs">
+            <button id="vol-tab-browse" class="tab-btn active">
+              <i data-lucide="search"></i>
+              Browse Listings
+            </button>
+            <button id="vol-tab-my-signups" class="tab-btn">
+              <i data-lucide="calendar-check"></i>
+              My Applications (<span id="my-signups-count">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab Content: Browse Opportunities -->
+        <div id="vol-view-browse" class="tab-view active">
+          
+          <!-- Search and Filter Bar -->
+          <div class="filter-bar glass-panel">
+            <div class="search-input-wrapper">
+              <i data-lucide="search" class="search-icon"></i>
+              <input type="text" id="search-opps" placeholder="Search opportunities, skills or NGOs...">
+            </div>
+            
+            <div class="filters-group">
+              <div class="select-wrapper">
+                <i data-lucide="map-pin" class="select-icon"></i>
+                <select id="filter-type">
+                  <option value="all">All Locations</option>
+                  <option value="remote">Remote Only</option>
+                  <option value="in-person">In-Person Only</option>
+                  <option value="hybrid">Hybrid Only</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Opportunities Grid -->
+          <div id="opportunities-grid" class="cards-grid">
+            <!-- Dynamic listings inserted here -->
+          </div>
+
+          <!-- Empty State -->
+          <div id="opportunities-empty-state" class="empty-state hidden">
+            <i data-lucide="search-code" class="empty-icon"></i>
+            <h3>No opportunities found</h3>
+            <p>Try refining your search query or location filter.</p>
+          </div>
+        </div>
+
+        <!-- Tab Content: My Applications -->
+        <div id="vol-view-my-signups" class="tab-view hidden">
+          <div class="my-applications-list flex-col">
+            <div class="table-container glass-panel">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Opportunity</th>
+                    <th>NGO Partner</th>
+                    <th>Date</th>
+                    <th>Location / Type</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="my-signups-table-body">
+                  <!-- Dynamic applications inserted here -->
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Empty applications state -->
+            <div id="my-signups-empty-state" class="empty-state hidden">
+              <i data-lucide="heart" class="empty-icon"></i>
+              <h3>You haven't signed up for anything yet</h3>
+              <p>Explore opportunities and support our NGO partners today!</p>
+              <button id="vol-go-browse-btn" class="btn btn-primary mt-3">Find Opportunities</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- NGO WORKSPACE -->
+      <section id="screen-ngo" class="screen hidden">
+        <div class="workspace-header">
+          <div class="welcome-text">
+            <h1 id="ngo-welcome-title">Organization Dashboard</h1>
+            <p>Publish service projects and review volunteer applications.</p>
+          </div>
+          
+          <div class="workspace-tabs">
+            <button id="ngo-tab-my-listings" class="tab-btn active">
+              <i data-lucide="clipboard-list"></i>
+              Our Listings
+            </button>
+            <button id="ngo-tab-applicants" class="tab-btn">
+              <i data-lucide="users"></i>
+              Applicants Queue (<span id="applicants-count">0</span>)
+            </button>
+            <button id="ngo-post-new-btn" class="btn btn-primary">
+              <i data-lucide="plus-circle"></i>
+              Post Opportunity
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab Content: NGO listings -->
+        <div id="ngo-view-listings" class="tab-view active">
+          <div id="ngo-listings-grid" class="cards-grid">
+            <!-- NGO dynamic opportunities inserted here -->
+          </div>
+
+          <div id="ngo-listings-empty-state" class="empty-state hidden">
+            <i data-lucide="clipboard" class="empty-icon"></i>
+            <h3>No postings yet</h3>
+            <p>Get started by creating your first volunteer opportunity!</p>
+            <button id="ngo-post-first-btn" class="btn btn-primary mt-3">Create Listing</button>
+          </div>
+        </div>
+
+        <!-- Tab Content: Applicants -->
+        <div id="ngo-view-applicants" class="tab-view hidden">
+          <div class="table-container glass-panel">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Volunteer</th>
+                  <th>Contact Email</th>
+                  <th>Skills / Background</th>
+                  <th>Opportunity</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="applicants-table-body">
+                <!-- Dynamic applications queue inserted here -->
+              </tbody>
+            </table>
+          </div>
+
+          <div id="ngo-applicants-empty-state" class="empty-state hidden">
+            <i data-lucide="user-minus" class="empty-icon"></i>
+            <h3>No applications pending</h3>
+            <p>New signups will appear here as soon as volunteers register for your projects.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Modal: Supabase Database Configuration -->
+    <div id="db-config-modal" class="modal hidden">
+      <div class="modal-overlay"></div>
+      <div class="modal-content glass-panel">
+        <div class="modal-header">
+          <h3>Database Connection settings</h3>
+          <button class="modal-close-btn"><i data-lucide="x"></i></button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-intro-text">
+            By default, VolunteerConnect operates in a <strong>Local Sandbox Mode</strong> using <code>localStorage</code>, so everything runs locally in your browser immediately.
+          </p>
+          <div class="alert note">
+            <i data-lucide="info"></i>
+            <div class="alert-content">
+              <strong>Want to connect a live Supabase DB?</strong>
+              <ol class="db-steps">
+                <li>Create a database project on <a href="https://supabase.com" target="_blank">supabase.com</a></li>
+                <li>Execute the schema script in the SQL editor: <a href="supabase_schema.sql" target="_blank">supabase_schema.sql</a></li>
+                <li>Copy/paste your credentials below.</li>
+              </ol>
+            </div>
+          </div>
+
+          <form id="db-config-form">
+            <div class="form-group">
+              <label for="cfg-url">Supabase Project URL</label>
+              <input type="url" id="cfg-url" placeholder="https://xxxxxxxxxxxxxxxxxxxx.supabase.co">
+            </div>
+            <div class="form-group">
+              <label for="cfg-key">Supabase Anon Key</label>
+              <input type="password" id="cfg-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
+            </div>
+            
+            <div class="modal-actions">
+              <button type="button" id="btn-reset-sandbox" class="btn btn-danger-outline">
+                <i data-lucide="refresh-cw"></i> Reset Sandbox Mode
+              </button>
+              <button type="submit" class="btn btn-primary">
+                <i data-lucide="check"></i> Connect Database
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Post New Opportunity -->
+    <div id="post-opp-modal" class="modal hidden">
+      <div class="modal-overlay"></div>
+      <div class="modal-content glass-panel">
+        <div class="modal-header">
+          <h3>Create New Opportunity</h3>
+          <button class="modal-close-btn"><i data-lucide="x"></i></button>
+        </div>
+        <div class="modal-body">
+          <form id="post-opp-form">
+            <div class="form-group">
+              <label for="opp-title">Opportunity Title</label>
+              <input type="text" id="opp-title" required="" placeholder="e.g. Environmental Cleanup Champion">
+            </div>
+
+            <div class="form-group">
+              <label for="opp-type">Listing Type</label>
+              <select id="opp-type" required="">
+                <option value="in-person">In-Person</option>
+                <option value="remote">Remote</option>
+                <option value="hybrid">Hybrid</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="opp-location">Location Address</label>
+              <input type="text" id="opp-location" required="" placeholder="e.g. 100 Main St, Chicago, IL or 'Remote'">
+            </div>
+
+            <div class="form-group">
+              <label for="opp-date">Project Date</label>
+              <input type="date" id="opp-date" required="">
+            </div>
+
+            <div class="form-group">
+              <label for="opp-desc">Description &amp; Requirements</label>
+              <textarea id="opp-desc" required="" rows="5" placeholder="Outline duties, qualifications, and items volunteers should bring."></textarea>
+            </div>
+
+            <div class="modal-actions">
+              <button type="button" class="btn btn-secondary modal-close-btn-action">Cancel</button>
+              <button type="submit" class="btn btn-primary">Publish Project</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="app-footer">
+      <p>© 2026 VolunteerConnect. Open-source under MIT. Local time: <span id="footer-time">2026</span></p>
+    </footer>
+
+  </div>
+
+
+
+
+</body></html>
