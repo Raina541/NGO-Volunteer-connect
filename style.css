@@ -7,43 +7,206 @@
    1. Design System Variables
    ========================================================================== */
 :root {
-  /* Colors */
-  --bg-main: hsl(222, 47%, 7%);
-  --bg-card: hsla(223, 47%, 11%, 0.65);
-  --bg-card-hover: hsla(223, 47%, 14%, 0.85);
-  --border-color: hsla(220, 20%, 25%, 0.4);
-  --border-color-glow: hsla(250, 80%, 65%, 0.3);
+  /* --- Fluent 2 Global Design Tokens (Light Theme Defaults) --- */
   
-  --primary-hue: 250;
-  --primary: hsl(var(--primary-hue), 85%, 65%);
-  --primary-hover: hsl(var(--primary-hue), 90%, 70%);
-  --primary-glow: hsla(var(--primary-hue), 85%, 65%, 0.25);
-  --primary-gradient: linear-gradient(135deg, hsl(250, 85%, 65%) 0%, hsl(280, 85%, 60%) 100%);
+  /* Brand/Primary Colors */
+  --colorBrandBackground: #0078D4;
+  --colorBrandBackgroundHover: #106EBE;
+  --colorBrandBackgroundPressed: #005A9E;
+  --colorBrandBackgroundSelected: #0078D4;
+  --colorBrandForeground1: #0078D4;
+  --colorBrandForeground2: #106EBE;
+  --colorBrandForegroundLink: #106EBE;
+  --colorBrandForegroundLinkHover: #0078D4;
+  --colorBrandStroke1: #0078D4;
+  --colorBrandBackground2: #DEECF9;
+
+  /* Neutral Colors */
+  --colorNeutralForeground1: #242424;
+  --colorNeutralForeground2: #424242;
+  --colorNeutralForeground3: #616161;
+  --colorNeutralForeground4: #707070;
+  --colorNeutralForegroundDisabled: #BDBDBD;
+  --colorNeutralBackground1: #FFFFFF;
+  --colorNeutralBackground2: #FAFAFA;
+  --colorNeutralBackground3: #F5F5F5;
+  --colorNeutralBackground4: #F0F0F0;
+  --colorNeutralBackground5: #EBEBEB;
+  --colorNeutralBackground6: #E6E6E6;
+  --colorNeutralBackgroundDisabled: #F0F0F0;
+  --colorNeutralBackgroundInverted: #292929;
+  --colorNeutralStroke1: #D1D1D1;
+  --colorNeutralStroke2: #E0E0E0;
+  --colorNeutralStrokeAccessible: #616161;
+  --colorNeutralStrokeDisabled: #E0E0E0;
+  --colorNeutralCardBackground: #FAFAFA;
+  --colorNeutralCardBackgroundHover: #FFFFFF;
+
+  /* Status Colors */
+  --colorStatusDangerBackground1: #FDE7E9;
+  --colorStatusDangerBackground2: #F9CECD;
+  --colorStatusDangerBackground3: #D13438;
+  --colorStatusDangerForeground1: #B10E1C;
+  --colorStatusDangerBorderActive: #D13438;
+
+  --colorStatusWarningBackground1: #FFF4CE;
+  --colorStatusWarningBackground2: #FFE6A0;
+  --colorStatusWarningBackground3: #F7630C;
+  --colorStatusWarningForeground1: #BC4B09;
+  --colorStatusWarningBorderActive: #F7630C;
+
+  --colorStatusSuccessBackground1: #DFF6DD;
+  --colorStatusSuccessBackground2: #9FD89F;
+  --colorStatusSuccessBackground3: #107C10;
+  --colorStatusSuccessForeground1: #0E700E;
+  --colorStatusSuccessBorderActive: #107C10;
+
+  /* Glassmorphism Colors */
+  --colorNeutralBackgroundAlpha: rgba(255, 255, 255, 0.50);
+  --colorNeutralBackgroundAlpha2: rgba(255, 255, 255, 0.80);
+  --colorNeutralStrokeAlpha: rgba(0, 0, 0, 0.05);
+  --colorBackgroundOverlay: rgba(0, 0, 0, 0.40);
+  --colorSubtleBackgroundLightAlphaHover: rgba(255, 255, 255, 0.70);
+
+  /* Typography */
+  --fontFamilyBase: 'Segoe UI', 'Segoe UI Web (West European)', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  --fontFamilyMonospace: 'Cascadia Code', 'Cascadia Mono', 'Consolas', 'Courier New', monospace;
+
+  /* Spacing Scale (4px base grid) */
+  --spacingHorizontalNone: 0px;
+  --spacingHorizontalXXS: 2px;
+  --spacingHorizontalXS: 4px;
+  --spacingHorizontalSNudge: 6px;
+  --spacingHorizontalS: 8px;
+  --spacingHorizontalMNudge: 10px;
+  --spacingHorizontalM: 12px;
+  --spacingHorizontalL: 16px;
+  --spacingHorizontalXL: 20px;
+  --spacingHorizontalXXL: 24px;
+  --spacingHorizontalXXXL: 32px;
+
+  --spacingVerticalNone: 0px;
+  --spacingVerticalXXS: 2px;
+  --spacingVerticalXS: 4px;
+  --spacingVerticalSNudge: 6px;
+  --spacingVerticalS: 8px;
+  --spacingVerticalMNudge: 10px;
+  --spacingVerticalM: 12px;
+  --spacingVerticalL: 16px;
+  --spacingVerticalXL: 20px;
+  --spacingVerticalXXL: 24px;
+  --spacingVerticalXXXL: 32px;
+
+  /* Border Radius */
+  --borderRadiusNone: 0px;
+  --borderRadiusSmall: 2px;
+  --borderRadiusMedium: 4px;
+  --borderRadiusLarge: 6px;
+  --borderRadiusXLarge: 8px;
+  --borderRadiusCircular: 10000px;
+
+  /* Stroke / Border Width */
+  --strokeWidthThin: 1px;
+  --strokeWidthThick: 2px;
+  --strokeWidthThicker: 3px;
+  --strokeWidthThickest: 4px;
+
+  /* Elevation / Shadow */
+  --shadow2: 0 1px 2px rgba(0,0,0,0.14);
+  --shadow4: 0 2px 4px rgba(0,0,0,0.14);
+  --shadow8: 0 4px 8px rgba(0,0,0,0.14);
+  --shadow16: 0 8px 16px rgba(0,0,0,0.14);
+  --shadow28: 0 14px 28px rgba(0,0,0,0.24);
+  --shadow64: 0 32px 64px rgba(0,0,0,0.24);
+
+  /* --- Mapped App Theme Variables (Light Theme Default) --- */
+  --bg-main: var(--colorNeutralBackground5);
+  --bg-card: var(--colorNeutralBackgroundAlpha); /* support glassmorphism */
+  --bg-card-hover: var(--colorNeutralBackgroundAlpha2);
+  --border-color: var(--colorNeutralStroke2);
+  --border-color-glow: rgba(0, 120, 212, 0.15);
   
-  --secondary: hsl(150, 80%, 40%);
-  --secondary-glow: hsla(150, 80%, 40%, 0.2);
-  --danger: hsl(350, 80%, 55%);
-  --danger-glow: hsla(350, 80%, 55%, 0.2);
-  --warning: hsl(45, 90%, 50%);
-  --warning-glow: hsla(45, 90%, 50%, 0.2);
+  --primary-hue: 207; /* Microsoft Blue */
+  --primary: var(--colorBrandBackground);
+  --primary-hover: var(--colorBrandBackgroundHover);
+  --primary-glow: rgba(0, 120, 212, 0.25);
+  --primary-gradient: linear-gradient(135deg, var(--colorBrandBackground) 0%, var(--colorBrandBackgroundHover) 100%);
+  
+  --secondary: var(--colorStatusSuccessBackground3);
+  --secondary-glow: rgba(16, 124, 16, 0.15);
+  --danger: var(--colorStatusDangerBackground3);
+  --danger-glow: rgba(209, 52, 56, 0.15);
+  --warning: var(--colorStatusWarningBackground3);
+  --warning-glow: rgba(247, 99, 12, 0.15);
 
-  --text-main: hsl(210, 40%, 98%);
-  --text-muted: hsl(215, 20%, 65%);
-  --text-inverse: hsl(222, 47%, 7%);
+  --text-main: var(--colorNeutralForeground1);
+  --text-muted: var(--colorNeutralForeground3);
+  --text-inverse: #FFFFFF;
 
-  /* Fonts */
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-heading: 'Outfit', sans-serif;
+  --font-sans: var(--fontFamilyBase);
+  --font-heading: var(--fontFamilyBase);
 
-  /* Transitions */
-  --transition-fast: 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-normal: 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-slow: 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-fast: 0.1s ease-in-out;
+  --transition-normal: 0.2s ease-in-out;
+  --transition-slow: 0.3s ease-in-out;
 
-  /* Layout */
-  --border-radius-sm: 8px;
-  --border-radius-md: 14px;
-  --border-radius-lg: 24px;
+  --border-radius-sm: var(--borderRadiusMedium);
+  --border-radius-md: var(--borderRadiusLarge);
+  --border-radius-lg: var(--borderRadiusXLarge);
+}
+
+body.dark-theme {
+  /* --- Fluent 2 Global Design Tokens (Dark Theme Overrides) --- */
+  --colorNeutralForeground1: #FFFFFF;
+  --colorNeutralForeground2: #D6D6D6;
+  --colorNeutralForeground3: #ADADAD;
+  --colorNeutralForeground4: #999999;
+  --colorNeutralForegroundDisabled: #5C5C5C;
+  --colorNeutralBackground1: #292929;
+  --colorNeutralBackground2: #1F1F1F;
+  --colorNeutralBackground3: #141414;
+  --colorNeutralBackground4: #0A0A0A;
+  --colorNeutralBackground5: #000000;
+  --colorNeutralBackground6: #333333;
+  --colorNeutralBackgroundDisabled: #141414;
+  --colorNeutralBackgroundInverted: #FFFFFF;
+  --colorNeutralStroke1: #666666;
+  --colorNeutralStroke2: #525252;
+  --colorNeutralStrokeAccessible: #ADADAD;
+  --colorNeutralStrokeDisabled: #424242;
+  --colorNeutralCardBackground: #333333;
+  --colorNeutralCardBackgroundHover: #3D3D3D;
+
+  --colorNeutralBackgroundAlpha: rgba(41, 41, 41, 0.55);
+  --colorNeutralBackgroundAlpha2: rgba(31, 31, 31, 0.85);
+  --colorNeutralStrokeAlpha: rgba(255, 255, 255, 0.10);
+  --colorBackgroundOverlay: rgba(0, 0, 0, 0.60);
+  --colorSubtleBackgroundLightAlphaHover: rgba(255, 255, 255, 0.08);
+  --colorBrandBackground2: #082d56;
+
+  /* --- Mapped App Theme Variables (Dark Theme Override) --- */
+  --bg-main: var(--colorNeutralBackground5);
+  --bg-card: var(--colorNeutralBackgroundAlpha); /* dark glass */
+  --bg-card-hover: var(--colorNeutralBackgroundAlpha2);
+  --border-color: var(--colorNeutralStroke2);
+  --border-color-glow: rgba(0, 120, 212, 0.25);
+  
+  --primary-hue: 207;
+  --primary: var(--colorBrandBackground);
+  --primary-hover: var(--colorBrandBackgroundHover);
+  --primary-glow: rgba(0, 120, 212, 0.4);
+  --primary-gradient: linear-gradient(135deg, var(--colorBrandBackground) 0%, var(--colorBrandBackgroundHover) 100%);
+  
+  --secondary: var(--colorStatusSuccessBackground3);
+  --secondary-glow: rgba(16, 124, 16, 0.25);
+  --danger: var(--colorStatusDangerBackground3);
+  --danger-glow: rgba(209, 52, 56, 0.25);
+  --warning: var(--colorStatusWarningBackground3);
+  --warning-glow: rgba(247, 99, 12, 0.25);
+
+  --text-main: var(--colorNeutralForeground1);
+  --text-muted: var(--colorNeutralForeground3);
+  --text-inverse: #000000;
 }
 
 /* ==========================================================================
@@ -160,7 +323,7 @@ a:hover {
   justify-content: space-between;
   padding: 1.2rem 4rem;
   border-bottom: 1px solid var(--border-color);
-  background: hsla(222, 47%, 7%, 0.8);
+  background: var(--bg-card-hover);
   backdrop-filter: blur(8px);
   position: sticky;
   top: 0;
@@ -414,7 +577,7 @@ textarea,
 select {
   width: 100%;
   padding: 0.8rem 1rem;
-  background-color: hsla(223, 47%, 5%, 0.8);
+  background-color: var(--colorNeutralBackground1);
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-sm);
   color: var(--text-main);
@@ -433,7 +596,7 @@ textarea:focus,
 select:focus {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px var(--primary-glow);
-  background-color: hsla(223, 47%, 7%, 0.9);
+  background-color: var(--colorNeutralBackground1);
 }
 
 /* Custom Role Select Grid */
@@ -453,7 +616,7 @@ select:focus {
   padding: 1.2rem;
   border-radius: var(--border-radius-sm);
   border: 1px solid var(--border-color);
-  background: hsla(223, 47%, 9%, 0.5);
+  background: var(--colorNeutralBackground2);
   cursor: pointer;
   transition: all var(--transition-normal);
 }
@@ -491,7 +654,7 @@ select:focus {
 .role-card:has(input:checked),
 .role-card.active {
   border-color: var(--primary);
-  background: hsla(250, 85%, 65%, 0.08);
+  background: var(--colorBrandBackground2);
   box-shadow: 0 0 20px var(--primary-glow);
 }
 
@@ -833,21 +996,21 @@ select:focus {
 }
 
 .badge-remote {
-  background: hsla(250, 85%, 65%, 0.1);
-  color: var(--primary);
-  border: 1px solid hsla(250, 85%, 65%, 0.2);
+  background: var(--colorBrandBackground2);
+  color: var(--colorBrandForeground1);
+  border: 1px solid var(--colorBrandStroke1);
 }
 
 .badge-in-person {
-  background: hsla(150, 80%, 40%, 0.1);
-  color: var(--secondary);
-  border: 1px solid hsla(150, 80%, 40%, 0.2);
+  background: var(--colorStatusSuccessBackground1);
+  color: var(--colorStatusSuccessForeground1);
+  border: 1px solid var(--colorStatusSuccessBorderActive);
 }
 
 .badge-hybrid {
-  background: hsla(45, 90%, 50%, 0.1);
-  color: var(--warning);
-  border: 1px solid hsla(45, 90%, 50%, 0.2);
+  background: var(--colorStatusWarningBackground1);
+  color: var(--colorStatusWarningForeground1);
+  border: 1px solid var(--colorStatusWarningBorderActive);
 }
 
 /* ==========================================================================
@@ -874,7 +1037,7 @@ select:focus {
 }
 
 .data-table th {
-  background: hsla(223, 47%, 9%, 0.8);
+  background: var(--colorNeutralBackground2);
   font-family: var(--font-heading);
   font-weight: 700;
   color: var(--text-muted);
@@ -904,18 +1067,18 @@ select:focus {
 }
 
 .status-pill.pending {
-  background: hsla(45, 90%, 50%, 0.1);
-  color: var(--warning);
+  background: var(--colorStatusWarningBackground1);
+  color: var(--colorStatusWarningForeground1);
 }
 
 .status-pill.approved {
-  background: hsla(150, 80%, 40%, 0.1);
-  color: var(--secondary);
+  background: var(--colorStatusSuccessBackground1);
+  color: var(--colorStatusSuccessForeground1);
 }
 
 .status-pill.declined {
-  background: hsla(350, 80%, 55%, 0.1);
-  color: var(--danger);
+  background: var(--colorStatusDangerBackground1);
+  color: var(--colorStatusDangerForeground1);
 }
 
 /* ==========================================================================
@@ -1035,7 +1198,7 @@ select:focus {
   padding: 4rem 2rem;
   border-radius: var(--border-radius-md);
   border: 2px dashed var(--border-color);
-  background: hsla(223, 47%, 9%, 0.2);
+  background: var(--colorNeutralBackground3);
   margin: 1.5rem 0;
   animation: fadeIn var(--transition-normal);
 }

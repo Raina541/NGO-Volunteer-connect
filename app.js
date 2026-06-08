@@ -1,4 +1,4 @@
-// Global variables db, config, and storage are already declared globally in db.js
+﻿// Global variables db, config, and storage are already declared globally in db.js
 
 // ==========================================================================
 // 1. Application State & DOM Cache
@@ -23,6 +23,7 @@ function initDomCache() {
     screenAuth: document.getElementById('screen-auth'),
     screenVolunteer: document.getElementById('screen-volunteer'),
     screenNgo: document.getElementById('screen-ngo'),
+    screenGuidelines: document.getElementById('screen-guidelines'),
 
     // Header & Profile
     dbConfigBadge: document.getElementById('db-config-badge'),
@@ -32,6 +33,7 @@ function initDomCache() {
     userAvatarInitials: document.getElementById('user-avatar-initials'),
     signOutBtn: document.getElementById('sign-out-btn'),
     headerLogoBtn: document.getElementById('header-logo-btn'),
+    guidelinesToggleBtn: document.getElementById('guidelines-toggle-btn'),
 
     // Auth Screen
     authForm: document.getElementById('auth-form'),
@@ -67,8 +69,10 @@ function initDomCache() {
     ngoWelcomeTitle: document.getElementById('ngo-welcome-title'),
     ngoTabMyListings: document.getElementById('ngo-tab-my-listings'),
     ngoTabApplicants: document.getElementById('ngo-tab-applicants'),
+    ngoTabSettings: document.getElementById('ngo-tab-settings'),
     ngoViewListings: document.getElementById('ngo-view-listings'),
     ngoViewApplicants: document.getElementById('ngo-view-applicants'),
+    ngoViewSettings: document.getElementById('ngo-view-settings'),
     applicantsCount: document.getElementById('applicants-count'),
     ngoListingsGrid: document.getElementById('ngo-listings-grid'),
     ngoListingsEmptyState: document.getElementById('ngo-listings-empty-state'),
@@ -76,6 +80,18 @@ function initDomCache() {
     ngoApplicantsEmptyState: document.getElementById('ngo-applicants-empty-state'),
     ngoPostNewBtn: document.getElementById('ngo-post-new-btn'),
     ngoPostFirstBtn: document.getElementById('ngo-post-first-btn'),
+    settingsTheme: document.getElementById('settings-theme'),
+
+    // Guidelines Screen
+    guidelinesBackBtn: document.getElementById('guidelines-back-btn'),
+    guidelinesSearch: document.getElementById('guidelines-search'),
+    guidelinesSidebarLinks: document.getElementById('guidelines-sidebar-links'),
+    guidelinesRenderedContent: document.getElementById('guidelines-rendered-content'),
+
+    // Onboarding Modal
+    ngoOnboardingModal: document.getElementById('ngo-onboarding-modal'),
+    ngoOnboardingSubmit: document.getElementById('ngo-onboarding-submit'),
+    onboardingThemeCards: document.querySelectorAll('.onboarding-theme-card'),
 
     // Modals
     dbConfigModal: document.getElementById('db-config-modal'),
@@ -177,6 +193,9 @@ document.head.appendChild(toastStyle);
 // 3. Screen Navigation Routing & UI Syncing
 // ==========================================================================
 function setScreen(screenName) {
+  if (screenName === 'guidelines') {
+    state.previousScreen = state.activeScreen !== 'guidelines' ? state.activeScreen : (state.previousScreen || 'auth');
+  }
   state.activeScreen = screenName;
   
   // Hide all screens
@@ -184,12 +203,17 @@ function setScreen(screenName) {
   DOM.screenAuth.classList.add('hidden');
   DOM.screenVolunteer.classList.add('hidden');
   DOM.screenNgo.classList.add('hidden');
+  DOM.screenGuidelines.classList.add('hidden');
 
   // Show selected screen
   if (screenName === 'loading') DOM.screenLoading.classList.remove('hidden');
   else if (screenName === 'auth') DOM.screenAuth.classList.remove('hidden');
   else if (screenName === 'volunteer') DOM.screenVolunteer.classList.remove('hidden');
   else if (screenName === 'ngo') DOM.screenNgo.classList.remove('hidden');
+  else if (screenName === 'guidelines') {
+    DOM.screenGuidelines.classList.remove('hidden');
+    initGuidelinesViewer();
+  }
 
   // Sync Header profile details
   if (state.currentUser) {
@@ -661,15 +685,36 @@ function initEventListeners() {
         
         if (!fullName) throw new Error('Please enter your full name / organization name');
 
+        if (role === 'ngo') {
+          // Store details and show theme onboarding
+          state.tempReg = { email, password, fullName, role, skills };
+          DOM.ngoOnboardingModal.classList.remove('hidden');
+          return;
+        }
+
         DOM.authSubmitBtn.disabled = true;
         DOM.authSubmitBtn.querySelector('span').textContent = 'Creating account...';
         state.currentUser = await db.auth.signUp(email, password, fullName, role, skills);
         showToast('Account created successfully!');
+        applyTheme('dark'); // volunteer defaults to dark
       } else {
         DOM.authSubmitBtn.disabled = true;
         DOM.authSubmitBtn.querySelector('span').textContent = 'Signing in...';
         state.currentUser = await db.auth.signIn(email, password);
         showToast('Logged in successfully.');
+        
+        if (state.currentUser.role === 'ngo') {
+          const savedTheme = localStorage.getItem(`ngo_theme_${state.currentUser.id}`);
+          if (savedTheme) {
+            applyTheme(savedTheme);
+          } else {
+            DOM.ngoOnboardingModal.classList.remove('hidden');
+            applyTheme('dark');
+            return;
+          }
+        } else {
+          applyTheme('dark');
+        }
       }
       
       // Post-auth redirect
@@ -694,6 +739,7 @@ function initEventListeners() {
     
     // Clear forms
     DOM.authForm.reset();
+    applyTheme('dark'); // default to dark
     
     setScreen('auth');
     showToast('Signed out successfully.');
@@ -722,15 +768,34 @@ function initEventListeners() {
   DOM.ngoTabMyListings.addEventListener('click', () => {
     DOM.ngoTabMyListings.classList.add('active');
     DOM.ngoTabApplicants.classList.remove('active');
+    DOM.ngoTabSettings.classList.remove('active');
     DOM.ngoViewListings.classList.remove('hidden');
     DOM.ngoViewApplicants.classList.add('hidden');
+    DOM.ngoViewSettings.classList.add('hidden');
   });
 
   DOM.ngoTabApplicants.addEventListener('click', () => {
     DOM.ngoTabApplicants.classList.add('active');
     DOM.ngoTabMyListings.classList.remove('active');
+    DOM.ngoTabSettings.classList.remove('active');
     DOM.ngoViewApplicants.classList.remove('hidden');
     DOM.ngoViewListings.classList.add('hidden');
+    DOM.ngoViewSettings.classList.add('hidden');
+  });
+
+  DOM.ngoTabSettings.addEventListener('click', () => {
+    DOM.ngoTabSettings.classList.add('active');
+    DOM.ngoTabMyListings.classList.remove('active');
+    DOM.ngoTabApplicants.classList.remove('active');
+    DOM.ngoViewSettings.classList.remove('hidden');
+    DOM.ngoViewListings.classList.add('hidden');
+    DOM.ngoViewApplicants.classList.add('hidden');
+    
+    // Load theme select state
+    if (state.currentUser && state.currentUser.role === 'ngo') {
+      const theme = localStorage.getItem(`ngo_theme_${state.currentUser.id}`) || 'light';
+      DOM.settingsTheme.value = theme;
+    }
   });
 
   // Header Logo click brings to dashboard if logged in
@@ -821,6 +886,150 @@ function initEventListeners() {
       DOM.postOppModal.classList.add('hidden');
     }
   });
+
+  // Guidelines Search Input
+  DOM.guidelinesSearch.addEventListener('input', () => {
+    const query = DOM.guidelinesSearch.value.trim().toLowerCase();
+    const mdContent = typeof BRAND_GUIDELINES_MD !== 'undefined' ? BRAND_GUIDELINES_MD : '';
+    
+    if (!query) {
+      // Restore normal render
+      initGuidelinesViewer();
+      return;
+    }
+    
+    // Perform search by finding matching lines in the markdown
+    const lines = mdContent.split('\n');
+    let resultsHtml = '';
+    let currentHeader = '';
+    let matchCount = 0;
+    
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (line.startsWith('#')) {
+        currentHeader = line;
+      }
+      
+      if (line.toLowerCase().includes(query) && !line.startsWith('#')) {
+        matchCount++;
+        resultsHtml += `
+          <div class="search-result-block" style="margin-bottom: 1.5rem; padding: 1rem; border-left: 3px solid var(--primary); background: var(--colorNeutralBackground2); border-radius: 0 4px 4px 0;">
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.4rem; font-weight: 600;">
+              Section: ${currentHeader.replace(/#/g, '').trim()}
+            </div>
+            <div>${renderMarkdown(line)}</div>
+          </div>
+        `;
+      }
+    }
+    
+    if (matchCount === 0) {
+      DOM.guidelinesRenderedContent.innerHTML = `
+        <div class="empty-state">
+          <i data-lucide="search-code" style="width: 36px; height: 36px; color: var(--text-muted); margin-bottom: 0.5rem;"></i>
+          <h4>No matches found</h4>
+          <p>We couldn't find any guidelines or components matching "${query}".</p>
+        </div>
+      `;
+      createIconsSafe();
+    } else {
+      DOM.guidelinesRenderedContent.innerHTML = `
+        <h3 style="margin-bottom: 1.5rem;">Found ${matchCount} matches for "${query}":</h3>
+        ${resultsHtml}
+      `;
+      
+      highlightSearchQuery(DOM.guidelinesRenderedContent, query);
+    }
+  });
+
+  function highlightSearchQuery(element, query) {
+    if (!element) return;
+    const regex = new RegExp(`(${escapeRegExp(query)})`, 'gi');
+    
+    function recurse(node) {
+      if (node.nodeType === 3) { // Text node
+        const match = node.data.match(regex);
+        if (match) {
+          const span = document.createElement('span');
+          span.innerHTML = node.data.replace(regex, '<mark style="background: rgba(245, 158, 11, 0.4); color: inherit; padding: 0 2px; border-radius: 2px;">$1</mark>');
+          node.parentNode.replaceChild(span, node);
+        }
+      } else if (node.nodeType === 1 && node.childNodes && !/(style|script|iframe|pre|code)/i.test(node.tagName)) {
+        for (let i = node.childNodes.length - 1; i >= 0; i--) {
+          recurse(node.childNodes[i]);
+        }
+      }
+    }
+    recurse(element);
+  }
+
+  function escapeRegExp(string) {
+    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  // Guidelines Toggle and Back Button Events
+  DOM.guidelinesToggleBtn.addEventListener('click', () => {
+    setScreen('guidelines');
+  });
+
+  DOM.guidelinesBackBtn.addEventListener('click', () => {
+    setScreen(state.previousScreen || 'auth');
+  });
+
+  // NGO Onboarding Theme Selector Card Click
+  DOM.onboardingThemeCards.forEach(card => {
+    card.addEventListener('click', () => {
+      DOM.onboardingThemeCards.forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+    });
+  });
+
+  // NGO Onboarding Submit Click
+  DOM.ngoOnboardingSubmit.addEventListener('click', async () => {
+    const activeCard = document.querySelector('.onboarding-theme-card.active');
+    const selectedTheme = activeCard ? activeCard.getAttribute('data-theme') : 'light';
+    
+    DOM.ngoOnboardingSubmit.disabled = true;
+    DOM.ngoOnboardingSubmit.querySelector('span').textContent = 'Initializing...';
+    
+    try {
+      if (state.tempReg) {
+        // Registering a new NGO
+        const { email, password, fullName, role, skills } = state.tempReg;
+        state.currentUser = await db.auth.signUp(email, password, fullName, role, skills);
+        state.tempReg = null;
+        showToast('NGO account created successfully!');
+      }
+      
+      if (state.currentUser) {
+        // Save theme preference
+        localStorage.setItem(`ngo_theme_${state.currentUser.id}`, selectedTheme);
+        applyTheme(selectedTheme);
+        DOM.settingsTheme.value = selectedTheme;
+        
+        // Load NGO dashboard
+        await loadWorkspaceData();
+        setScreen('ngo');
+      }
+      
+      DOM.ngoOnboardingModal.classList.add('hidden');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      DOM.ngoOnboardingSubmit.disabled = false;
+      DOM.ngoOnboardingSubmit.querySelector('span').textContent = 'Enter Dashboard';
+    }
+  });
+
+  // Settings Theme Change
+  DOM.settingsTheme.addEventListener('change', () => {
+    const selectedTheme = DOM.settingsTheme.value;
+    if (state.currentUser) {
+      localStorage.setItem(`ngo_theme_${state.currentUser.id}`, selectedTheme);
+      applyTheme(selectedTheme);
+      showToast(`Theme changed to ${selectedTheme} mode`);
+    }
+  });
 }
 
 // ==========================================================================
@@ -836,10 +1045,32 @@ async function bootstrap() {
 
   // Check if user has active session
   state.currentUser = db.auth.getCurrentUser();
+  if (state.currentUser) {
+    if (state.currentUser.role === 'ngo') {
+      const savedTheme = localStorage.getItem(`ngo_theme_${state.currentUser.id}`);
+      if (savedTheme) {
+        applyTheme(savedTheme);
+      } else {
+        applyTheme('dark'); // default during onboarding
+      }
+    } else {
+      applyTheme('dark'); // volunteer defaults to dark
+    }
+  } else {
+    applyTheme('dark'); // guest defaults to dark
+  }
   
   // Delay loading to show smooth connecting transition (simulating network)
   setTimeout(async () => {
     if (state.currentUser) {
+      if (state.currentUser.role === 'ngo') {
+        const savedTheme = localStorage.getItem(`ngo_theme_${state.currentUser.id}`);
+        if (!savedTheme) {
+          DOM.ngoOnboardingModal.classList.remove('hidden');
+          setScreen('ngo');
+          return;
+        }
+      }
       await loadWorkspaceData();
       setScreen(state.currentUser.role);
     } else {
@@ -855,4 +1086,148 @@ if (document.readyState === 'loading') {
   });
 } else {
   bootstrap();
+}
+
+function applyTheme(themeMode) {
+  if (themeMode === 'dark') {
+    document.body.classList.add('dark-theme');
+  } else {
+    document.body.classList.remove('dark-theme');
+  }
+}
+
+function renderMarkdown(md) {
+  let html = md;
+  
+  // Code blocks: ```js ... ```
+  html = html.replace(/```(?:[a-zA-Z0-9]+)?\n([\s\S]*?)\n```/g, '<pre><code>$1</code></pre>');
+  
+  // Headers:
+  html = html.replace(/^# (.*?)$/gm, '<h1>$1</h1>');
+  html = html.replace(/^## (.*?)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^### (.*?)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^#### (.*?)$/gm, '<h4>$1</h4>');
+  
+  // Horizontal rule:
+  html = html.replace(/^---$/gm, '<hr>');
+  
+  // Blockquotes:
+  html = html.replace(/^> (.*?)$/gm, '<blockquote>$1</blockquote>');
+  
+  // Bold:
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  // Italic:
+  html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+  
+  // Links:
+  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank">$1</a>');
+  
+  // Inline code:
+  html = html.replace(/`(.*?)`/g, '<code>$1</code>');
+  
+  // Tables:
+  const lines = html.split('\n');
+  let inTable = false;
+  let tableRows = [];
+  let renderedLines = [];
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line.startsWith('|') && line.endsWith('|')) {
+      if (!inTable) {
+        inTable = true;
+        tableRows = [];
+      }
+      tableRows.push(line);
+    } else {
+      if (inTable) {
+        renderedLines.push(parseTable(tableRows));
+        inTable = false;
+      }
+      renderedLines.push(lines[i]);
+    }
+  }
+  if (inTable) {
+    renderedLines.push(parseTable(tableRows));
+  }
+  
+  html = renderedLines.join('\n');
+  
+  // List items:
+  html = html.replace(/^\s*-\s+(.*?)$/gm, '<li>$1</li>');
+  html = html.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1<\/ul>');
+  html = html.replace(/<\/ul>\s*<ul>/g, ''); // merge consecutive <ul>s
+  
+  return html;
+}
+
+function parseTable(rows) {
+  let html = '<div class="table-container" style="margin: 1.5rem 0;"><table class="data-table" style="width: 100%; border-collapse: collapse;">';
+  const filteredRows = rows.filter(r => !r.match(/\|[\s\-:|]+\|/));
+  
+  filteredRows.forEach((row, idx) => {
+    const cells = row.split('|').slice(1, -1).map(c => c.trim());
+    html += '<tr>';
+    cells.forEach(cell => {
+      if (idx === 0) {
+        html += `<th style="padding: 0.8rem 1rem; border-bottom: 2px solid var(--border-color); text-align: left; background: var(--colorNeutralBackground2); font-weight: 600;">${cell}</th>`;
+      } else {
+        html += `<td style="padding: 0.8rem 1rem; border-bottom: 1px solid var(--border-color);">${cell}</td>`;
+      }
+    });
+    html += '</tr>';
+  });
+  
+  html += '</table></div>';
+  return html;
+}
+
+let guidelinesInitialized = false;
+function initGuidelinesViewer() {
+  if (guidelinesInitialized) return;
+  guidelinesInitialized = true;
+  
+  const mdContent = typeof BRAND_GUIDELINES_MD !== 'undefined' ? BRAND_GUIDELINES_MD : '';
+  const html = renderMarkdown(mdContent);
+  DOM.guidelinesRenderedContent.innerHTML = html;
+  
+  // Parse headers for sidebar links
+  const tempDiv = document.createElement('div');
+  tempDiv.innerHTML = html;
+  const headers = tempDiv.querySelectorAll('h1, h2, h3');
+  DOM.guidelinesSidebarLinks.innerHTML = '';
+  
+  headers.forEach((header, idx) => {
+    const text = header.textContent.trim();
+    const level = header.tagName.toLowerCase();
+    if (level === 'h1' || level === 'h2' || (level === 'h3' && text.includes('.'))) {
+      const li = document.createElement('li');
+      li.style.paddingLeft = level === 'h2' ? '10px' : level === 'h3' ? '20px' : '0px';
+      
+      const headerId = `guideline-section-${idx}`;
+      const renderedHeader = DOM.guidelinesRenderedContent.querySelectorAll('h1, h2, h3')[idx];
+      if (renderedHeader) renderedHeader.id = headerId;
+      
+      const a = document.createElement('a');
+      a.href = `#${headerId}`;
+      a.textContent = text;
+      a.style.fontSize = level === 'h1' ? '0.9rem' : '0.8rem';
+      a.style.fontWeight = level === 'h1' ? '600' : '400';
+      a.style.color = level === 'h1' ? 'var(--text-main)' : 'var(--text-muted)';
+      a.style.display = 'block';
+      a.style.padding = '4px 0';
+      a.style.transition = 'color var(--transition-fast)';
+      
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const element = document.getElementById(headerId);
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+      
+      li.appendChild(a);
+      DOM.guidelinesSidebarLinks.appendChild(li);
+    }
+  });
 }

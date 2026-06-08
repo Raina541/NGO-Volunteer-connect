@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <script>
@@ -46,6 +46,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous" defer></script>
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest" crossorigin="anonymous" defer></script>
+  <!-- Brand Guidelines Markdown Data -->
+  <script src="brand_guidelines_data.js"></script>
   <script>
 /**
  * Database client wrapper for NGO Volunteer Connect.
@@ -704,6 +706,7 @@ function initDomCache() {
     screenAuth: document.getElementById('screen-auth'),
     screenVolunteer: document.getElementById('screen-volunteer'),
     screenNgo: document.getElementById('screen-ngo'),
+    screenGuidelines: document.getElementById('screen-guidelines'),
 
     // Header & Profile
     dbConfigBadge: document.getElementById('db-config-badge'),
@@ -713,6 +716,7 @@ function initDomCache() {
     userAvatarInitials: document.getElementById('user-avatar-initials'),
     signOutBtn: document.getElementById('sign-out-btn'),
     headerLogoBtn: document.getElementById('header-logo-btn'),
+    guidelinesToggleBtn: document.getElementById('guidelines-toggle-btn'),
 
     // Auth Screen
     authForm: document.getElementById('auth-form'),
@@ -748,8 +752,10 @@ function initDomCache() {
     ngoWelcomeTitle: document.getElementById('ngo-welcome-title'),
     ngoTabMyListings: document.getElementById('ngo-tab-my-listings'),
     ngoTabApplicants: document.getElementById('ngo-tab-applicants'),
+    ngoTabSettings: document.getElementById('ngo-tab-settings'),
     ngoViewListings: document.getElementById('ngo-view-listings'),
     ngoViewApplicants: document.getElementById('ngo-view-applicants'),
+    ngoViewSettings: document.getElementById('ngo-view-settings'),
     applicantsCount: document.getElementById('applicants-count'),
     ngoListingsGrid: document.getElementById('ngo-listings-grid'),
     ngoListingsEmptyState: document.getElementById('ngo-listings-empty-state'),
@@ -757,6 +763,18 @@ function initDomCache() {
     ngoApplicantsEmptyState: document.getElementById('ngo-applicants-empty-state'),
     ngoPostNewBtn: document.getElementById('ngo-post-new-btn'),
     ngoPostFirstBtn: document.getElementById('ngo-post-first-btn'),
+    settingsTheme: document.getElementById('settings-theme'),
+
+    // Guidelines Screen
+    guidelinesBackBtn: document.getElementById('guidelines-back-btn'),
+    guidelinesSearch: document.getElementById('guidelines-search'),
+    guidelinesSidebarLinks: document.getElementById('guidelines-sidebar-links'),
+    guidelinesRenderedContent: document.getElementById('guidelines-rendered-content'),
+
+    // Onboarding Modal
+    ngoOnboardingModal: document.getElementById('ngo-onboarding-modal'),
+    ngoOnboardingSubmit: document.getElementById('ngo-onboarding-submit'),
+    onboardingThemeCards: document.querySelectorAll('.onboarding-theme-card'),
 
     // Modals
     dbConfigModal: document.getElementById('db-config-modal'),
@@ -858,6 +876,9 @@ document.head.appendChild(toastStyle);
 // 3. Screen Navigation Routing & UI Syncing
 // ==========================================================================
 function setScreen(screenName) {
+  if (screenName === 'guidelines') {
+    state.previousScreen = state.activeScreen !== 'guidelines' ? state.activeScreen : (state.previousScreen || 'auth');
+  }
   state.activeScreen = screenName;
   
   // Hide all screens
@@ -865,12 +886,17 @@ function setScreen(screenName) {
   DOM.screenAuth.classList.add('hidden');
   DOM.screenVolunteer.classList.add('hidden');
   DOM.screenNgo.classList.add('hidden');
+  DOM.screenGuidelines.classList.add('hidden');
 
   // Show selected screen
   if (screenName === 'loading') DOM.screenLoading.classList.remove('hidden');
   else if (screenName === 'auth') DOM.screenAuth.classList.remove('hidden');
   else if (screenName === 'volunteer') DOM.screenVolunteer.classList.remove('hidden');
   else if (screenName === 'ngo') DOM.screenNgo.classList.remove('hidden');
+  else if (screenName === 'guidelines') {
+    DOM.screenGuidelines.classList.remove('hidden');
+    initGuidelinesViewer();
+  }
 
   // Sync Header profile details
   if (state.currentUser) {
@@ -1342,15 +1368,36 @@ function initEventListeners() {
         
         if (!fullName) throw new Error('Please enter your full name / organization name');
 
+        if (role === 'ngo') {
+          // Store details and show theme onboarding
+          state.tempReg = { email, password, fullName, role, skills };
+          DOM.ngoOnboardingModal.classList.remove('hidden');
+          return;
+        }
+
         DOM.authSubmitBtn.disabled = true;
         DOM.authSubmitBtn.querySelector('span').textContent = 'Creating account...';
         state.currentUser = await db.auth.signUp(email, password, fullName, role, skills);
         showToast('Account created successfully!');
+        applyTheme('dark'); // volunteer defaults to dark
       } else {
         DOM.authSubmitBtn.disabled = true;
         DOM.authSubmitBtn.querySelector('span').textContent = 'Signing in...';
         state.currentUser = await db.auth.signIn(email, password);
         showToast('Logged in successfully.');
+        
+        if (state.currentUser.role === 'ngo') {
+          const savedTheme = localStorage.getItem(`ngo_theme_${state.currentUser.id}`);
+          if (savedTheme) {
+            applyTheme(savedTheme);
+          } else {
+            DOM.ngoOnboardingModal.classList.remove('hidden');
+            applyTheme('dark');
+            return;
+          }
+        } else {
+          applyTheme('dark');
+        }
       }
       
       // Post-auth redirect
@@ -1375,6 +1422,7 @@ function initEventListeners() {
     
     // Clear forms
     DOM.authForm.reset();
+    applyTheme('dark'); // default to dark
     
     setScreen('auth');
     showToast('Signed out successfully.');
@@ -1403,15 +1451,34 @@ function initEventListeners() {
   DOM.ngoTabMyListings.addEventListener('click', () => {
     DOM.ngoTabMyListings.classList.add('active');
     DOM.ngoTabApplicants.classList.remove('active');
+    DOM.ngoTabSettings.classList.remove('active');
     DOM.ngoViewListings.classList.remove('hidden');
     DOM.ngoViewApplicants.classList.add('hidden');
+    DOM.ngoViewSettings.classList.add('hidden');
   });
 
   DOM.ngoTabApplicants.addEventListener('click', () => {
     DOM.ngoTabApplicants.classList.add('active');
     DOM.ngoTabMyListings.classList.remove('active');
+    DOM.ngoTabSettings.classList.remove('active');
     DOM.ngoViewApplicants.classList.remove('hidden');
     DOM.ngoViewListings.classList.add('hidden');
+    DOM.ngoViewSettings.classList.add('hidden');
+  });
+
+  DOM.ngoTabSettings.addEventListener('click', () => {
+    DOM.ngoTabSettings.classList.add('active');
+    DOM.ngoTabMyListings.classList.remove('active');
+    DOM.ngoTabApplicants.classList.remove('active');
+    DOM.ngoViewSettings.classList.remove('hidden');
+    DOM.ngoViewListings.classList.add('hidden');
+    DOM.ngoViewApplicants.classList.add('hidden');
+    
+    // Load theme select state
+    if (state.currentUser && state.currentUser.role === 'ngo') {
+      const theme = localStorage.getItem(`ngo_theme_${state.currentUser.id}`) || 'light';
+      DOM.settingsTheme.value = theme;
+    }
   });
 
   // Header Logo click brings to dashboard if logged in
@@ -1502,6 +1569,150 @@ function initEventListeners() {
       DOM.postOppModal.classList.add('hidden');
     }
   });
+
+  // Guidelines Search Input
+  DOM.guidelinesSearch.addEventListener('input', () => {
+    const query = DOM.guidelinesSearch.value.trim().toLowerCase();
+    const mdContent = typeof BRAND_GUIDELINES_MD !== 'undefined' ? BRAND_GUIDELINES_MD : '';
+    
+    if (!query) {
+      // Restore normal render
+      initGuidelinesViewer();
+      return;
+    }
+    
+    // Perform search by finding matching lines in the markdown
+    const lines = mdContent.split('\n');
+    let resultsHtml = '';
+    let currentHeader = '';
+    let matchCount = 0;
+    
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (line.startsWith('#')) {
+        currentHeader = line;
+      }
+      
+      if (line.toLowerCase().includes(query) && !line.startsWith('#')) {
+        matchCount++;
+        resultsHtml += `
+          <div class="search-result-block" style="margin-bottom: 1.5rem; padding: 1rem; border-left: 3px solid var(--primary); background: var(--colorNeutralBackground2); border-radius: 0 4px 4px 0;">
+            <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.4rem; font-weight: 600;">
+              Section: ${currentHeader.replace(/#/g, '').trim()}
+            </div>
+            <div>${renderMarkdown(line)}</div>
+          </div>
+        `;
+      }
+    }
+    
+    if (matchCount === 0) {
+      DOM.guidelinesRenderedContent.innerHTML = `
+        <div class="empty-state">
+          <i data-lucide="search-code" style="width: 36px; height: 36px; color: var(--text-muted); margin-bottom: 0.5rem;"></i>
+          <h4>No matches found</h4>
+          <p>We couldn't find any guidelines or components matching "${query}".</p>
+        </div>
+      `;
+      createIconsSafe();
+    } else {
+      DOM.guidelinesRenderedContent.innerHTML = `
+        <h3 style="margin-bottom: 1.5rem;">Found ${matchCount} matches for "${query}":</h3>
+        ${resultsHtml}
+      `;
+      
+      highlightSearchQuery(DOM.guidelinesRenderedContent, query);
+    }
+  });
+
+  function highlightSearchQuery(element, query) {
+    if (!element) return;
+    const regex = new RegExp(`(${escapeRegExp(query)})`, 'gi');
+    
+    function recurse(node) {
+      if (node.nodeType === 3) { // Text node
+        const match = node.data.match(regex);
+        if (match) {
+          const span = document.createElement('span');
+          span.innerHTML = node.data.replace(regex, '<mark style="background: rgba(245, 158, 11, 0.4); color: inherit; padding: 0 2px; border-radius: 2px;">$1</mark>');
+          node.parentNode.replaceChild(span, node);
+        }
+      } else if (node.nodeType === 1 && node.childNodes && !/(style|script|iframe|pre|code)/i.test(node.tagName)) {
+        for (let i = node.childNodes.length - 1; i >= 0; i--) {
+          recurse(node.childNodes[i]);
+        }
+      }
+    }
+    recurse(element);
+  }
+
+  function escapeRegExp(string) {
+    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  // Guidelines Toggle and Back Button Events
+  DOM.guidelinesToggleBtn.addEventListener('click', () => {
+    setScreen('guidelines');
+  });
+
+  DOM.guidelinesBackBtn.addEventListener('click', () => {
+    setScreen(state.previousScreen || 'auth');
+  });
+
+  // NGO Onboarding Theme Selector Card Click
+  DOM.onboardingThemeCards.forEach(card => {
+    card.addEventListener('click', () => {
+      DOM.onboardingThemeCards.forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+    });
+  });
+
+  // NGO Onboarding Submit Click
+  DOM.ngoOnboardingSubmit.addEventListener('click', async () => {
+    const activeCard = document.querySelector('.onboarding-theme-card.active');
+    const selectedTheme = activeCard ? activeCard.getAttribute('data-theme') : 'light';
+    
+    DOM.ngoOnboardingSubmit.disabled = true;
+    DOM.ngoOnboardingSubmit.querySelector('span').textContent = 'Initializing...';
+    
+    try {
+      if (state.tempReg) {
+        // Registering a new NGO
+        const { email, password, fullName, role, skills } = state.tempReg;
+        state.currentUser = await db.auth.signUp(email, password, fullName, role, skills);
+        state.tempReg = null;
+        showToast('NGO account created successfully!');
+      }
+      
+      if (state.currentUser) {
+        // Save theme preference
+        localStorage.setItem(`ngo_theme_${state.currentUser.id}`, selectedTheme);
+        applyTheme(selectedTheme);
+        DOM.settingsTheme.value = selectedTheme;
+        
+        // Load NGO dashboard
+        await loadWorkspaceData();
+        setScreen('ngo');
+      }
+      
+      DOM.ngoOnboardingModal.classList.add('hidden');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      DOM.ngoOnboardingSubmit.disabled = false;
+      DOM.ngoOnboardingSubmit.querySelector('span').textContent = 'Enter Dashboard';
+    }
+  });
+
+  // Settings Theme Change
+  DOM.settingsTheme.addEventListener('change', () => {
+    const selectedTheme = DOM.settingsTheme.value;
+    if (state.currentUser) {
+      localStorage.setItem(`ngo_theme_${state.currentUser.id}`, selectedTheme);
+      applyTheme(selectedTheme);
+      showToast(`Theme changed to ${selectedTheme} mode`);
+    }
+  });
 }
 
 // ==========================================================================
@@ -1517,10 +1728,32 @@ async function bootstrap() {
 
   // Check if user has active session
   state.currentUser = db.auth.getCurrentUser();
+  if (state.currentUser) {
+    if (state.currentUser.role === 'ngo') {
+      const savedTheme = localStorage.getItem(`ngo_theme_${state.currentUser.id}`);
+      if (savedTheme) {
+        applyTheme(savedTheme);
+      } else {
+        applyTheme('dark'); // default during onboarding
+      }
+    } else {
+      applyTheme('dark'); // volunteer defaults to dark
+    }
+  } else {
+    applyTheme('dark'); // guest defaults to dark
+  }
   
   // Delay loading to show smooth connecting transition (simulating network)
   setTimeout(async () => {
     if (state.currentUser) {
+      if (state.currentUser.role === 'ngo') {
+        const savedTheme = localStorage.getItem(`ngo_theme_${state.currentUser.id}`);
+        if (!savedTheme) {
+          DOM.ngoOnboardingModal.classList.remove('hidden');
+          setScreen('ngo');
+          return;
+        }
+      }
       await loadWorkspaceData();
       setScreen(state.currentUser.role);
     } else {
@@ -1536,6 +1769,150 @@ if (document.readyState === 'loading') {
   });
 } else {
   bootstrap();
+}
+
+function applyTheme(themeMode) {
+  if (themeMode === 'dark') {
+    document.body.classList.add('dark-theme');
+  } else {
+    document.body.classList.remove('dark-theme');
+  }
+}
+
+function renderMarkdown(md) {
+  let html = md;
+  
+  // Code blocks: ```js ... ```
+  html = html.replace(/```(?:[a-zA-Z0-9]+)?\n([\s\S]*?)\n```/g, '<pre><code>$1</code></pre>');
+  
+  // Headers:
+  html = html.replace(/^# (.*?)$/gm, '<h1>$1</h1>');
+  html = html.replace(/^## (.*?)$/gm, '<h2>$1</h2>');
+  html = html.replace(/^### (.*?)$/gm, '<h3>$1</h3>');
+  html = html.replace(/^#### (.*?)$/gm, '<h4>$1</h4>');
+  
+  // Horizontal rule:
+  html = html.replace(/^---$/gm, '<hr>');
+  
+  // Blockquotes:
+  html = html.replace(/^> (.*?)$/gm, '<blockquote>$1</blockquote>');
+  
+  // Bold:
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+  // Italic:
+  html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+  
+  // Links:
+  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank">$1</a>');
+  
+  // Inline code:
+  html = html.replace(/`(.*?)`/g, '<code>$1</code>');
+  
+  // Tables:
+  const lines = html.split('\n');
+  let inTable = false;
+  let tableRows = [];
+  let renderedLines = [];
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (line.startsWith('|') && line.endsWith('|')) {
+      if (!inTable) {
+        inTable = true;
+        tableRows = [];
+      }
+      tableRows.push(line);
+    } else {
+      if (inTable) {
+        renderedLines.push(parseTable(tableRows));
+        inTable = false;
+      }
+      renderedLines.push(lines[i]);
+    }
+  }
+  if (inTable) {
+    renderedLines.push(parseTable(tableRows));
+  }
+  
+  html = renderedLines.join('\n');
+  
+  // List items:
+  html = html.replace(/^\s*-\s+(.*?)$/gm, '<li>$1</li>');
+  html = html.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1<\/ul>');
+  html = html.replace(/<\/ul>\s*<ul>/g, ''); // merge consecutive <ul>s
+  
+  return html;
+}
+
+function parseTable(rows) {
+  let html = '<div class="table-container" style="margin: 1.5rem 0;"><table class="data-table" style="width: 100%; border-collapse: collapse;">';
+  const filteredRows = rows.filter(r => !r.match(/\|[\s\-:|]+\|/));
+  
+  filteredRows.forEach((row, idx) => {
+    const cells = row.split('|').slice(1, -1).map(c => c.trim());
+    html += '<tr>';
+    cells.forEach(cell => {
+      if (idx === 0) {
+        html += `<th style="padding: 0.8rem 1rem; border-bottom: 2px solid var(--border-color); text-align: left; background: var(--colorNeutralBackground2); font-weight: 600;">${cell}</th>`;
+      } else {
+        html += `<td style="padding: 0.8rem 1rem; border-bottom: 1px solid var(--border-color);">${cell}</td>`;
+      }
+    });
+    html += '</tr>';
+  });
+  
+  html += '</table></div>';
+  return html;
+}
+
+let guidelinesInitialized = false;
+function initGuidelinesViewer() {
+  if (guidelinesInitialized) return;
+  guidelinesInitialized = true;
+  
+  const mdContent = typeof BRAND_GUIDELINES_MD !== 'undefined' ? BRAND_GUIDELINES_MD : '';
+  const html = renderMarkdown(mdContent);
+  DOM.guidelinesRenderedContent.innerHTML = html;
+  
+  // Parse headers for sidebar links
+  const tempDiv = document.createElement('div');
+  tempDiv.innerHTML = html;
+  const headers = tempDiv.querySelectorAll('h1, h2, h3');
+  DOM.guidelinesSidebarLinks.innerHTML = '';
+  
+  headers.forEach((header, idx) => {
+    const text = header.textContent.trim();
+    const level = header.tagName.toLowerCase();
+    if (level === 'h1' || level === 'h2' || (level === 'h3' && text.includes('.'))) {
+      const li = document.createElement('li');
+      li.style.paddingLeft = level === 'h2' ? '10px' : level === 'h3' ? '20px' : '0px';
+      
+      const headerId = `guideline-section-${idx}`;
+      const renderedHeader = DOM.guidelinesRenderedContent.querySelectorAll('h1, h2, h3')[idx];
+      if (renderedHeader) renderedHeader.id = headerId;
+      
+      const a = document.createElement('a');
+      a.href = `#${headerId}`;
+      a.textContent = text;
+      a.style.fontSize = level === 'h1' ? '0.9rem' : '0.8rem';
+      a.style.fontWeight = level === 'h1' ? '600' : '400';
+      a.style.color = level === 'h1' ? 'var(--text-main)' : 'var(--text-muted)';
+      a.style.display = 'block';
+      a.style.padding = '4px 0';
+      a.style.transition = 'color var(--transition-fast)';
+      
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const element = document.getElementById(headerId);
+        if (element) {
+          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+      
+      li.appendChild(a);
+      DOM.guidelinesSidebarLinks.appendChild(li);
+    }
+  });
 }
 
 </script>
@@ -1555,6 +1932,12 @@ if (document.readyState === 'loading') {
       </div>
 
       <div class="header-actions">
+        <!-- Brand Guidelines Button -->
+        <button id="guidelines-toggle-btn" class="db-badge mock-mode" style="background: hsla(207, 85%, 65%, 0.1); color: var(--primary); border-color: rgba(0, 120, 212, 0.2);" title="View Fluent 2 Brand Guidelines">
+          <i data-lucide="book-open" style="width: 14px; height: 14px; margin-right: 2px;"></i>
+          <span class="badge-label">Brand Guidelines</span>
+        </button>
+
         <!-- DB Mode Badge (Clickable to open configuration) -->
         <button id="db-config-badge" class="db-badge mock-mode" title="Click to configure Supabase Database">
           <span class="badge-dot"></span>
@@ -1678,6 +2061,46 @@ if (document.readyState === 'loading') {
         </div>
       </section>
 
+      <!-- BRAND GUIDELINES SCREEN -->
+      <section id="screen-guidelines" class="screen hidden">
+        <div class="workspace-header">
+          <div class="welcome-text">
+            <h1>Fluent 2 Brand Guidelines</h1>
+            <p>Interactive viewer for the Microsoft Fluent 2 Web Design System guidelines.</p>
+          </div>
+          <button id="guidelines-back-btn" class="btn btn-secondary">
+            <i data-lucide="arrow-left"></i>
+            Back to App
+          </button>
+        </div>
+        
+        <div class="guidelines-layout" style="display: grid; grid-template-columns: 240px 1fr; gap: 2rem; margin-top: 1rem; align-items: start;">
+          <!-- Sidebar Navigation -->
+          <div class="glass-panel" style="padding: 1.5rem; position: sticky; top: 100px; max-height: calc(100vh - 150px); overflow-y: auto;">
+            <h4 style="margin-bottom: 1rem; font-weight: 700; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted);">Sections</h4>
+            <ul id="guidelines-sidebar-links" style="list-style: none; display: flex; flex-direction: column; gap: 0.5rem; padding-left: 0;">
+              <!-- Dynamic links injected here -->
+            </ul>
+          </div>
+          
+          <!-- Content Panel -->
+          <div class="glass-panel" style="padding: 2.5rem; min-height: 500px;">
+            <!-- Search bar -->
+            <div class="form-group" style="margin-bottom: 2rem;">
+              <div class="input-wrapper">
+                <i data-lucide="search" class="input-icon"></i>
+                <input type="text" id="guidelines-search" placeholder="Search guidelines, colors, components...">
+              </div>
+            </div>
+            
+            <!-- Rendered content -->
+            <div id="guidelines-rendered-content" class="markdown-content">
+              <!-- Rendered HTML inserted here -->
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- VOLUNTEER WORKSPACE -->
       <section id="screen-volunteer" class="screen hidden">
         <div class="workspace-header">
@@ -1784,6 +2207,10 @@ if (document.readyState === 'loading') {
               <i data-lucide="users"></i>
               Applicants Queue (<span id="applicants-count">0</span>)
             </button>
+            <button id="ngo-tab-settings" class="tab-btn">
+              <i data-lucide="settings"></i>
+              Settings
+            </button>
             <button id="ngo-post-new-btn" class="btn btn-primary">
               <i data-lucide="plus-circle"></i>
               Post Opportunity
@@ -1829,6 +2256,25 @@ if (document.readyState === 'loading') {
             <i data-lucide="user-minus" class="empty-icon"></i>
             <h3>No applications pending</h3>
             <p>New signups will appear here as soon as volunteers register for your projects.</p>
+          </div>
+        </div>
+
+        <!-- Tab Content: Settings -->
+        <div id="ngo-view-settings" class="tab-view hidden">
+          <div class="glass-panel" style="padding: 2rem; max-width: 600px; margin: 0 auto;">
+            <h3 style="margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
+              <i data-lucide="settings"></i> System Settings
+            </h3>
+            <div class="form-group">
+              <label for="settings-theme">Display Mode</label>
+              <select id="settings-theme" class="btn btn-secondary" style="width: 100%; text-align: left; padding: 0.75rem;">
+                <option value="light">Light Mode</option>
+                <option value="dark">Dark Mode</option>
+              </select>
+              <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem;">
+                Choose your preferred user interface appearance.
+              </p>
+            </div>
           </div>
         </div>
       </section>
@@ -1926,6 +2372,43 @@ if (document.readyState === 'loading') {
               <button type="submit" class="btn btn-primary">Publish Project</button>
             </div>
           </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: NGO Onboarding -->
+    <div id="ngo-onboarding-modal" class="modal hidden">
+      <div class="modal-overlay"></div>
+      <div class="modal-content glass-panel" style="max-width: 480px;">
+        <div class="modal-header">
+          <h3>Welcome to VolunteerConnect</h3>
+        </div>
+        <div class="modal-body" style="text-align: center; padding: 1.5rem 0;">
+          <div style="margin-bottom: 1.5rem;">
+            <i data-lucide="sparkles" style="width: 48px; height: 48px; color: var(--colorBrandBackground);"></i>
+          </div>
+          <h4 style="margin-bottom: 1rem; font-size: 1.1rem; font-weight: 600;">Let's customize your workspace</h4>
+          <p style="margin-bottom: 2rem; font-size: 0.9rem; color: var(--text-muted);">
+            Select the visual mode for your organization dashboard. You can always change this later in your settings.
+          </p>
+          
+          <div class="role-selector-grid" style="grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 2rem;">
+            <div class="onboarding-theme-card active" data-theme="light" style="border: 2px solid var(--border-color); border-radius: var(--border-radius-md); padding: 1.5rem; cursor: pointer; transition: all var(--transition-fast);">
+              <i data-lucide="sun" style="width: 32px; height: 32px; margin-bottom: 0.5rem; color: #f59e0b;"></i>
+              <div style="font-weight: 600;">Light Mode</div>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">Clean & classic</div>
+            </div>
+            <div class="onboarding-theme-card" data-theme="dark" style="border: 2px solid var(--border-color); border-radius: var(--border-radius-md); padding: 1.5rem; cursor: pointer; transition: all var(--transition-fast);">
+              <i data-lucide="moon" style="width: 32px; height: 32px; margin-bottom: 0.5rem; color: #3b82f6;"></i>
+              <div style="font-weight: 600;">Dark Mode</div>
+              <div style="font-size: 0.75rem; color: var(--text-muted);">Sleek & modern</div>
+            </div>
+          </div>
+          
+          <button id="ngo-onboarding-submit" class="btn btn-primary btn-block">
+            <span>Enter Dashboard</span>
+            <i data-lucide="arrow-right"></i>
+          </button>
         </div>
       </div>
     </div>
